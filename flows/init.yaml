@@ -34,7 +34,7 @@ steps:
     mode: required
 
   - id: ask-stack
-    say: Hỏi stack dự kiến, công cụ thiết kế giao diện (Figma / Penpot?), công cụ test UI (mặc định Playwright)
+    say: Hỏi stack dự kiến, công cụ thiết kế giao diện (Figma?), công cụ test UI (mặc định Playwright)
     uses: [self#3b, ask]
     condition: "has_code == false"
     output: [stack, ui, test_ui_tool]
@@ -91,7 +91,6 @@ on_success:
     {{report}}
     ✅ Đã khởi tạo {{methodology}} / {{project_type}}.
     Xem quy trình: /sdlc-builder:status flow · Bắt đầu: /sdlc-builder:plan <file yêu cầu>
-    Hệ thống đã có code và tài liệu cũ: /sdlc-builder:adopt trước khi plan.
     Nhớ commit .claude/settings.json và .sdlc/ (trừ .sdlc/state/).
 
 on_error:

@@ -1,7 +1,7 @@
 command: design
 description: Pha thiết kế — cơ bản (kiến trúc, màn hình, DB, API, message, phân quyền), BD theo increment (hybrid), chi tiết (module, hạng mục, check spec, CRUD), ADR
 args:
-  level: basic | screen | detail | ui <spec|import|mockup|tokens|check> (from-figma = import) | model-sync   # screen — chỉ hybrid: BD của một increment; model-sync — mô hình TLA+ lệch so với code
+  level: basic | screen | detail | ui <spec|from-figma|tokens|check>   # screen — chỉ hybrid: BD của một increment
   scope: INC-xxx / REQ-xxx / SCR-xxx / url (mặc định toàn bộ; hybrid screen / detail = increment theo skills/sdlc-core/gates.md)
 
 steps:
@@ -9,13 +9,6 @@ steps:
     say: Thủ tục mở đầu — gate pha trước, tra memory; hybrid screen / detail → phạm vi một increment (gate tính riêng increment đó)
     uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
     output: [profile, config, state, related_memory, scope]
-    mode: required
-
-  - id: model-sync
-    say: Code mà mô hình TLA+ bao phủ đã đổi → đối chiếu diff với hành động / bất biến; khớp → confirm · hành vi đổi có chủ đích → CR + sửa mô hình + tla_check · code trái mô hình → BUG
-    uses: [self#Đồng bộ mô hình, script:formal_sync.py, script:tla_check.py, agent:designer, ask]
-    condition: "level == model-sync"
-    end: true
     mode: required
 
   - id: scope
@@ -31,7 +24,7 @@ steps:
     mode: required
 
   - id: ui
-    say: Giao diện ở phiên chính — import (ui.tool figma / penpot) hoặc spec, rồi tokens; mockup chỉ khi được gọi rõ
+    say: Giao diện ở phiên chính — from-figma (ui.tool figma) hoặc spec, rồi tokens
     uses: [self#2., ref:design/ui.md, template:design/screen-spec.md]
     condition: "level == ui || (hệ thống có UI && (level == screen || (level == basic && profile.methodology != hybrid)))"
     writes: [docs/02-basic-design/screens/, docs/02-basic-design/design-tokens.md]
@@ -46,36 +39,12 @@ steps:
     writes: [docs/02-basic-design/]
     mode: required
 
-  - id: tla-scope
-    say: Chọn DD cần mô hình TLA+ — designer đề xuất từng module (có / không + lý do); formal.tla.confirm → người dùng duyệt danh sách
-    uses: [self#Chọn DD cần mô hình, agent:designer, ask]
-    condition: "level == detail && config.formal.tla.enabled"
-    output: [tla_plan]
-    confirm: "config.formal.tla.confirm == true"
-    mode: required
-
   - id: design-detail
     say: Thiết kế chi tiết từng module — hạng mục màn hình, check spec, CRUD, xử lý
     uses: [self#3., agent:designer, template:design/detail-design.md, template:design/db-design.md]
     condition: "level == detail"
     loop: modules
     writes: [docs/03-detail-design/]
-    mode: required
-
-  - id: model-check
-    say: DD có mô hình TLA+ → TLC kiểm bất biến trong phạm vi khai báo + trạng thái phải đạt được; counterexample → designer sửa DD / mô hình (không nới bất biến)
-    uses: [self#Mô hình TLA+, script:tla_check.py]
-    condition: "level == detail && config.formal.tla.enabled && thư mục models/ của DD trong phạm vi có file .tla"
-    loop: modules
-    writes: ["docs/03-detail-design/models/<module>.result.json", "docs/03-detail-design/models/<module>.report.md", "docs/03-detail-design/models/<module>.chart.mmd"]
-    on_fail:
-      uses: agent:designer
-      max_retries: "{{config.review.max_rounds}}"
-      then: ask
-    on_error:
-      uses: ask
-      max_retries: 1
-      then: ask
     mode: required
 
   - id: health-check

@@ -17,7 +17,7 @@ Mỗi lần làm việc: người dùng mở file trong Penpot, **MCP → Connec
 
 Kiểm tra nhanh trước khi làm: gọi `high_level_overview` (chỉ đọc) → xác nhận đúng file (tên file, danh sách page) với `ui.file_url`.
 
-## Đọc thiết kế
+## Đọc thiết kế (`ui import`)
 
 1. `high_level_overview` → danh sách page / board (rẻ, gọi trước). Không đọc toàn bộ cây layer một lần.
 2. Chọn board là màn hình: tên theo quy ước **`SCR-xxx <tên>`** (khuyến nghị team đặt như vậy) → khớp ID; trạng thái phụ: `SCR-xxx / empty`, `/ error`, `/ no-permission`. Board không theo quy ước → liệt kê, hỏi người dùng gán SCR.
@@ -25,14 +25,14 @@ Kiểm tra nhanh trước khi làm: gọi `high_level_overview` (chỉ đọc) �
 4. Ảnh: `export_shape` board → PNG. Local mode: lưu `screens/img/SCR-xxx.png` cạnh đặc tả. Remote mode: không lưu được file local → chỉ ghi link board, ảnh để người xem mở Penpot.
 5. Điền [`screen-spec.md`](../../../templates/design/screen-spec.md). Validate, nghiệp vụ, API không có trong thiết kế → "cần bổ sung"; câu hỏi cho khách → Q-xxx. Không bịa.
 
-## Token
+## Token (`ui tokens`)
 
 - Nguồn theo thứ tự: **Design tokens** của file (Penpot hỗ trợ token theo chuẩn W3C DTCG) → thư viện màu / typography local (`library.local.colors`, `.typographies`) → theme mặc định của `ui.kit`.
 - Lấy bằng `execute_code` (tra `penpot_api_info` phần tokens / library). Ghi `design-tokens.md`, đề xuất file theme cho frontend (CSS variables, Tailwind, theme của kit). Giữ nguyên tên token của Penpot làm khóa để truy vết.
 
-## Ghi vào công cụ
+## Ghi vào Penpot (`ui mockup SCR-xxx`)
 
-Thao tác `ui mockup SCR-xxx`: Penpot cho phép Claude **vẽ wireframe từ đặc tả** — chỉ làm khi người dùng gọi rõ.
+Penpot cho phép Claude **vẽ wireframe từ đặc tả** — chỉ làm khi người dùng gọi rõ thao tác này.
 - **Chỉ ghi vào page riêng `sdlc-mockups`** (tạo nếu chưa có). Không sửa / xoá board của designer ở page khác.
 - Trước khi ghi: liệt kê kế hoạch (board nào, kích thước, các khối, component dùng) → người dùng xác nhận.
 - Dùng component của thư viện đã kết nối với file (khớp `ui.kit` nếu có) thay vì vẽ hình rời; không có thư viện → khối xám + text, phong cách wireframe.
@@ -43,7 +43,7 @@ Thao tác `ui mockup SCR-xxx`: Penpot cho phép Claude **vẽ wireframe từ đ�
 
 Đặc tả ghi: link file (`ui.file_url`) + page + **board id** và tên board (lấy từ kết quả `execute_code`, hoặc người dùng copy URL khi chọn board). Tên board phải giữ `SCR-xxx` để tìm lại khi id đổi.
 
-## Check
+## Check (`ui check`)
 
 So ảnh app thật với ảnh `export_shape` của board `SCR-xxx` (và các board trạng thái), cộng dữ liệu text / component đọc được — sai text, thiếu hạng mục, sai token. Remote không xuất file được → so với dữ liệu layer + ảnh người dùng cung cấp, ghi rõ "chưa so ảnh".
 

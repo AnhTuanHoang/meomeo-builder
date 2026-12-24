@@ -476,31 +476,15 @@ def handoff_brief(xlsx_name, items):
     return "\n".join(out)
 
 
-def office_config(md):
-    """(drawing, mmdc) từ config.office của dự án chứa file md (tìm .sdlc/config.yaml đi lên); không có → None."""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import sdlc_common as c
-    d = os.path.dirname(os.path.abspath(md))
-    while not os.path.exists(os.path.join(d, ".sdlc", "config.yaml")):
-        if os.path.dirname(d) == d:
-            return None, None
-        d = os.path.dirname(d)
-    cfg = c.load_yaml(os.path.join(d, ".sdlc", "config.yaml"))
-    return c.get(cfg, "office.drawing"), c.get(cfg, "office.mmdc")
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("md")
     ap.add_argument("-o", "--out")
     ap.add_argument("-t", "--template")
-    ap.add_argument("--drawing", choices=["script", "handoff"],
-                    help="(mặc định: office.drawing, không có → script) script: vẽ bằng ô/ảnh · handoff: đánh dấu ô + sinh <out>.drawing.md cho Claude in Excel / Claude Desktop")
-    ap.add_argument("--mmdc", help="lệnh mermaid-cli, vd 'npx -y @mermaid-js/mermaid-cli' (mặc định: office.mmdc, không có → mmdc trong PATH)")
+    ap.add_argument("--drawing", choices=["script", "handoff"], default="script",
+                    help="script: vẽ bằng ô/ảnh · handoff: đánh dấu ô + sinh <out>.drawing.md cho Claude in Excel / Claude Desktop")
+    ap.add_argument("--mmdc", help="lệnh mermaid-cli, vd 'npx -y @mermaid-js/mermaid-cli' (mặc định: mmdc trong PATH)")
     a = ap.parse_args()
-    drawing, mmdc = office_config(a.md)
-    a.drawing = a.drawing or drawing or "script"
-    a.mmdc = a.mmdc or mmdc or None
     out = a.out or os.path.splitext(a.md)[0] + ".xlsx"
     if os.path.abspath(out) == os.path.abspath(a.template or ""):
         sys.exit("Không ghi đè file template")

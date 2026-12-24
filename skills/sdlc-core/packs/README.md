@@ -66,10 +66,8 @@ Nội dung lấy bằng `scripts/pack.py <tên> --sections "..."` (đã áp pack
 | Ai | Nạp mục |
 |---|---|
 | `implementer` | Cấu trúc · Checklist implement · Test · Pitfall |
-| `reviewer` (review code, review từng task) | Checklist review · Pitfall (+ kết quả `scripts/rules.py`, không nạp mục Rule tĩnh) |
-| `scripts/rules.py` (hook health check, review code) | Rule tĩnh |
-| `qa-engineer` | Test · Kỹ thuật test |
-| `tester` (bước mutation / fuzz của `/sdlc-builder:test`) | Kỹ thuật test |
+| `reviewer` (review code, review từng task) | Checklist review · Pitfall |
+| `qa-engineer` | Test |
 | `implement conventions` | Convention mặc định (làm nền cho file convention của dự án) |
 | `implement source-tree` | Cấu trúc (vai trò thư mục chuẩn) |
 | `stack-detect` | Lệnh (ưu tiên hơn bảng chung của stacks.md) |
@@ -89,13 +87,9 @@ skills: <skill coding ngoài, tuỳ chọn>
 ## Cấu trúc        — thư mục chuẩn và vai trò
 ## Convention mặc định
 ## Checklist implement  — mỗi task phải đủ trước khi trả `done` (thứ build/lint không bắt được)
-## Rule tĩnh            — máy kiểm (scripts/rules.py): tool có sẵn, regex, import boundary, dead code
-## Checklist review     — CHỈ phần rule máy không bắt được; vi phạm ghi mức độ đề xuất
+## Checklist review     — reviewer kiểm tra thêm; vi phạm ghi mức độ đề xuất
 ## Test
-## Kỹ thuật test   — thư viện / lệnh cho integration, property, snapshot, mutation, fuzz (config.test.*)
 ## Pitfall
 ```
 
 Giữ pack ngắn (dưới ~120 dòng): chỉ ghi điều **đặc thù framework** và hay sai; không chép tài liệu chính thức.
-
-**Máy trước, prompt sau**: điều gì viết được thành rule (mã rule ruff / eslint / semgrep, regex, cấu hình import boundary) → mục **Rule tĩnh**, không đưa vào Checklist review. Checklist review chỉ giữ thứ cần phán đoán (phân quyền đúng nghiệp vụ, N+1, thiết kế API). Pack dự án thêm rule: `## Rule tĩnh (+)`.

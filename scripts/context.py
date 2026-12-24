@@ -37,7 +37,6 @@ def session(root, profile, config, state):
              "Cấu hình: .sdlc/profile.yaml, .sdlc/config.yaml; trạng thái: .sdlc/state.yaml (chỉ command ghi).",
              f"Conversation language (i18n.language): {c.get(config, 'i18n.language', 'vi')} — ask questions, "
              "describe options and report in this language."]
-    lines += cleanup_warnings(root, config)
     dup = c.duplicate_ids(root)
     if dup:
         lines.append(f"⚠ ID trùng (có thể do merge nhánh song song): {', '.join(dup)} — "
@@ -66,52 +65,7 @@ def active_patterns(root):
     return [(i, t) for i, t, ok in out if ok][-MAX_PATTERNS:]
 
 
-# Khóa config chỉ agent làm được (nội dung, không cưỡng chế bằng hook) — hook chèn giá trị thật, không phụ thuộc
-# command có chép vào prompt hay không. Khóa cưỡng chế bằng hook / gate_check không cần ở đây.
-AGENT_CONFIG = {
-    "implementer": ["implement.test_first", "safety.max_files_per_task", "packs.dir", "packs.use_skills"],
-    "qa-engineer": ["test.strategy", "test.techniques", "test.ui_tool", "test.mutation.enabled", "test.fuzz.enabled",
-                    "formal.tla.enabled", "packs.dir", "packs.use_skills"],
-    "tester": ["test.result_format", "test.evidence", "test.evidence_dir", "test.personal_results",
-               "test.mutation.enabled", "test.mutation.scope", "test.mutation.threshold",
-               "test.fuzz.enabled", "test.fuzz.time_budget", "test.ui_tool"],
-    "reviewer": ["review.block_on", "review.require_repro", "review.perspectives.plan", "review.perspectives.design",
-                 "review.perspectives.qa", "review.perspectives.code", "packs.dir", "packs.use_skills"],
-    "designer": ["formal.tla.enabled", "formal.tla.confirm"],
-}
-DEFAULTS = os.path.join(c.PLUGIN_ROOT, "skills", "init", "config.template.yaml")
-
-
-def config_lines(config, agent):
-    keys = AGENT_CONFIG.get(agent)
-    if not keys:
-        return []
-    base = c.load_yaml(DEFAULTS)
-    val = lambda k: c.get(config, k, c.get(base, k))  # noqa: E731 — thiếu khóa → mặc định của template
-    return ["- Cấu hình bắt buộc theo (.sdlc/config.yaml): " + ", ".join(f"{k}={val(k)}" for k in keys) + "."]
-
-
-CLEANUP = (("cleanup.state.max_lines", 200, ".sdlc/state.yaml", "chuyển task done cũ sang .sdlc/archive/"),
-           ("cleanup.history.max_lines", 1000, ".sdlc/history.log",
-            "sau khi merge vào nhánh chính, dời dòng trước `version close` gần nhất sang .sdlc/archive/<phiên bản>/history.log"),
-           ("cleanup.session_log.max_lines", 500, ".sdlc/state/runs.log", "chuyển dòng cũ sang state/runs-<ngày>.log"),
-           ("cleanup.claude_md.max_lines", 100, "CLAUDE.md", "rút gọn"))
-
-
-def cleanup_warnings(root, config):
-    out = []
-    for key, default, path, fix in CLEANUP:
-        try:
-            n = sum(1 for _ in open(os.path.join(root, path), encoding="utf-8", errors="ignore"))
-        except OSError:
-            continue
-        limit = int(c.get(config, key, default) or 0)
-        if limit and n > limit:
-            out.append(f"⚠ {path} {n} dòng > {key}={limit} → {fix}.")
-    return out
-
-
-def subagent(root, profile, config, state, agent=""):
+def subagent(root, profile, config, state):
     ids = c.get(profile, "ids", {}) or {}
     flat = []
     for k, v in ids.items():
@@ -137,7 +91,6 @@ def subagent(root, profile, config, state, agent=""):
         "(thư mục cá nhân, thêm dòng mới mỗi lần chạy) — KHÔNG điền vào test spec chung test-cases/UT-*.md.",
         "- Khi kết thúc, hook health check có thể chặn và trả log lỗi: sửa nguyên nhân gốc rồi kết thúc lại.",
     ]
-    lines += config_lines(config, agent)
     pats = active_patterns(root)
     if pats:
         lines.append("- Bài học / pattern của dự án (.sdlc/memory/patterns.md — đọc mục liên quan trước khi làm): "
@@ -155,7 +108,7 @@ def main():
     if mode == "session" and c.hook_enabled(config, "session_context"):
         session(root, profile, config, state)
     elif mode == "subagent" and c.hook_enabled(config, "subagent_context") and c.is_plugin_agent(inp):
-        subagent(root, profile, config, state, c.agent_name(inp))
+        subagent(root, profile, config, state)
 
 
 if __name__ == "__main__":

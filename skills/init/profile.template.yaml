@@ -1,5 +1,5 @@
 # .sdlc/profile.yaml — sinh bởi /sdlc-builder:init
-methodology: waterfall      # waterfall | hybrid | v-model | agile | <tên> của .sdlc/methodologies/<tên>.yaml
+methodology: waterfall      # waterfall | hybrid | v-model | agile
 project_type: feature       # greenfield | feature | maintenance | migration | mvp
 
 stack:
@@ -9,7 +9,7 @@ stack:
   database: ""
   packs: []                 # stack pack (skills/sdlc-core/packs/): python | django | fastapi | odoo | spring-boot | vue3-ts
                             # monorepo: [spring-boot@source-code/backend, vue3-ts@source-code/frontend]
-  pack_options: {}          # mục pack yêu cầu, vd { odoo_version: "17.0", odoo_conf: odoo.conf, odoo_test_db: test_db } · { penpot_mode: remote }
+  pack_options: {}          # mục pack yêu cầu, vd { odoo_version: "17.0", odoo_conf: odoo.conf, odoo_test_db: test_db }
   target: {}                # chỉ cho migration: stack đích, cùng cấu trúc
   commands:                 # để trống nếu chưa có
     build: ""
@@ -19,10 +19,6 @@ stack:
     # Giới hạn theo file đã sửa — hook health check dùng khi implementer kết thúc (placeholder: scripts/test_scope.py)
     test_changed: ""        # vd. "npx jest --findRelatedTests {files} --passWithNoTests" · "pytest {test_files}"
     lint_changed: ""        # vd. "npx eslint {files}" · "ruff check {files}"
-    # Tùy chọn — bản đồ hệ thống khi stack không phải FastAPI + Vue 3; /sdlc-builder:adopt map tạo script và điền
-    system_map: ""          # vd. "python3 .sdlc/scripts/system_map.py"
-    # Tùy chọn — tham chiếu chính xác (như Find Usages của IDE) cho impact.py; code_index.py build chạy lệnh này
-    scip_index: ""          # lệnh theo stack: sdlc-core/stacks.md mục "Index SCIP" · vd. "npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip"
 
 paths:                      # khớp với thư mục init đã tạo
   docs: docs
@@ -31,9 +27,9 @@ paths:                      # khớp với thư mục init đã tạo
 
 ids:                        # quy ước ID để truy vết giữa các pha; đổi nếu công ty có chuẩn riêng
                             # {owner} = mã người tạo (xem sdlc-core/questions.md) → nhiều người làm song song không trùng ID
-  requirement: REQ-{n:03}
-  basic_design: BD-{n:03}
-  detail_design: DD-{n:03}
+  requirement: REQ-{owner}-{n:03}
+  basic_design: BD-{owner}-{n:03}
+  detail_design: DD-{owner}-{n:03}
   increment: INC-{n:02}
   task: TASK-{owner}-{n:03}
   test:
@@ -41,22 +37,21 @@ ids:                        # quy ước ID để truy vết giữa các pha; đ
     integration: IT-{n:03}
     system: ST-{n:03}
     acceptance: AT-{n:03}
-  screen: SCR-{n:03}
-  invariant: INV-{n:03}   # bất biến trong DD (mục Bất biến và mô hình TLA+)
+  screen: SCR-{owner}-{n:03}
   change_request: CR-{owner}-{n:03}
   question: Q-{owner}-{n:03}   # mỗi người một mã owner → chạy song song không trùng; xem sdlc-core/questions.md
   message: "{type}{n:04}"   # E0001, W0001, I0001, C0001, S0001 — xem templates/design/message-list.md
   bug: BUG-{owner}-{n:03}
-  issue: ISS-{n:03}           # /sdlc-builder:pm issue
-  risk: RSK-{n:03}            # /sdlc-builder:pm risk
-  client_question: CQ-{n:03}  # Q&A gửi khách hàng — /sdlc-builder:pm qa
-  decision: DEC-{n:03}
-  pattern: PAT-{n:03}
-  inventory: LEG-{n:03}  # mục của hệ thống cũ (legacy); chỉ migration — /sdlc-builder:migrate-plan
+  issue: ISS-{owner}-{n:03}           # /sdlc-builder:pm issue
+  risk: RSK-{owner}-{n:03}            # /sdlc-builder:pm risk
+  client_question: CQ-{owner}-{n:03}  # Q&A gửi khách hàng — /sdlc-builder:pm qa
+  decision: DEC-{owner}-{n:03}
+  pattern: PAT-{owner}-{n:03}
+  inventory: INV-{owner}-{n:03}  # chỉ migration — /sdlc-builder:migrate-plan
 
 ui:                         # bỏ qua nếu dự án không có giao diện
-  tool: none                # figma | penpot | none | <công cụ khác có MCP>
-  file_url: ""              # link file Figma / Penpot
+  tool: none                # figma | none | <công cụ khác có MCP>
+  file_url: ""              # link file Figma
   kit: ""                   # UI kit nền: shadcn-ui | mui | ant-design | vuetify | primevue | angular-material...
   template: ""              # template / admin theme dựng sẵn (tên + URL repo), vd: shadcn-admin, Ant Design Pro
   reference: []             # ảnh chụp / URL giao diện mẫu muốn giống (đường dẫn trong repo hoặc URL)

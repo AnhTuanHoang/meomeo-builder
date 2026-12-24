@@ -15,7 +15,6 @@ extends: — · options: `java_version`, `spring_boot_version`, `build` (maven |
 | test_changed | `./mvnw -B test -Dtest={test_classes_csv} -Dsurefire.failIfNoSpecifiedTests=false` | `./gradlew test {gradle_tests}` |
 | lint | `./mvnw -B verify -DskipTests` (checkstyle / spotbugs nếu đã cấu hình) | `./gradlew check -x test` |
 | format | `./mvnw spotless:apply` (nếu có spotless) | `./gradlew spotlessApply` |
-| scip_index | `cs launch com.sourcegraph:scip-java_2.13:latest.stable -- index --output .sdlc/index/index.scip` — tùy chọn; cần [coursier](https://get-coursier.io), **JDK** (có `javac`) và `mvn` / `gradle` trên PATH; chạy `clean verify` nên chậm như một lần build | như Maven |
 
 Ưu tiên wrapper (`mvnw`, `gradlew`) hơn lệnh cài sẵn.
 
@@ -51,28 +50,13 @@ src/test/java/...   # cùng package với lớp được test: XxxServiceTest, X
 
 ## Checklist review
 
-Chỉ những gì rule máy (mục Rule tĩnh) không bắt được:
-
 - Entity trả thẳng ra API / nhận thẳng từ request (mass assignment) — critical.
 - Thiếu phân quyền ở endpoint không public — critical.
-- N+1 (quan hệ LAZY truy cập trong vòng lặp) — major.
-- `@Transactional` gọi nội bộ trong cùng class (proxy không áp dụng) — major.
+- Query native / JPQL ghép chuỗi — critical.
+- N+1 (quan hệ LAZY truy cập trong vòng lặp), `FetchType.EAGER` mặc định — major.
+- `@Transactional` trên method `private` hoặc gọi nội bộ trong cùng class (proxy không áp dụng) — major.
 - Migration sửa file đã chạy / thiếu migration — critical.
-- Trả stacktrace ra client — major.
-
-## Rule tĩnh
-
-Máy kiểm bằng `scripts/rules.py` (hook health check khi implementer kết thúc, `review code`) — **reviewer không kiểm lại** các mục ở đây. Cú pháp: docstring của `scripts/rules.py`. Vi phạm có lý do chính đáng → comment `sdlc-allow: <ID> <lý do>` tại dòng đó.
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| SB-SQL-CONCAT | *.java | `create(Native)?Query\(\s*"[^"]*"\s*\+` | critical | Query ghép chuỗi — dùng tham số |
-| SB-TX-PRIVATE | *.java | `@Transactional\b[^\n]*\n(\s*@[^\n]*\n)*\s*private\s` | major | `@Transactional` trên method private — proxy không áp dụng |
-| SB-EAGER | *.java | `FetchType\.EAGER` | major | `EAGER` — dùng LAZY + fetch join / EntityGraph |
-| SB-CATCH-EMPTY | *.java | `catch\s*\(\s*(Exception\|Throwable)\s+\w+\s*\)\s*\{\s*\}` | major | Bắt `Exception` rồi bỏ qua |
-| SB-DATA-ENTITY | *.java | `@Data\b[^;]{0,300}@Entity\b\|@Entity\b[^;]{0,300}@Data\b` | major | Lombok `@Data` trên entity — vòng lặp equals / hashCode |
-
-Import boundary: ArchUnit (`src/test/java/.../ArchitectureTest.java`, rule `layeredArchitecture()` theo phân lớp trong `docs/dev/source-tree.md`) — chạy cùng `test`, tạo bằng `/sdlc-builder:implement conventions`.
+- Bắt `Exception` rồi nuốt, hoặc trả stacktrace ra client — major.
 
 ## Test
 
@@ -80,18 +64,6 @@ Import boundary: ArchUnit (`src/test/java/.../ArchitectureTest.java`, rule `laye
 - Slice: `@WebMvcTest` cho controller (MockMvc), `@DataJpaTest` cho repository.
 - Integration: `@SpringBootTest` + Testcontainers cho DB thật; hạn chế số lượng (chậm).
 - Tên lớp `XxxTest` / `XxxTests` (hook tìm test theo tên này).
-
-## Kỹ thuật test
-
-`{test_classes_csv}` / `{files}` = phạm vi (`config.test.mutation.scope`); `{time_budget}` = `config.test.fuzz.time_budget`.
-
-| Kỹ thuật | Thư viện / lệnh |
-|---|---|
-| integration | `@SpringBootTest` + Testcontainers (`@ServiceConnection`, Boot ≥ 3.1); đặt tên `*IT` + `maven-failsafe-plugin` (`./mvnw verify`) để tách khỏi unit |
-| property | `jqwik` (`@Property`, `@ForAll`); ví dụ fail → `@Example` cố định |
-| snapshot | ApprovalTests (`Approvals.verify(json)`, file `*.approved.*` commit cùng code) hoặc `json-unit` cho contract API |
-| mutation | PIT: `./mvnw -B org.pitest:pitest-maven:mutationCoverage -DtargetClasses=<package của {files}> -DtargetTests={test_classes_csv}` · Gradle: plugin `info.solidsoft.pitest`; báo cáo `target/pit-reports/` |
-| fuzz | Jazzer (`@FuzzTest`, JUnit 5) — `JAZZER_FUZZ=1 ./mvnw test -Dtest=<FuzzTest>` với `-Djazzer.max_duration={time_budget}s` · API có OpenAPI: `schemathesis run <url openapi>` |
 
 ## Pitfall
 

@@ -30,24 +30,9 @@
 
 ## 3. Phát hiện
 
-| # | Mức độ | Vị trí | Vấn đề | Lý do | Đề xuất sửa | Repro | Trạng thái |
-|---|---|---|---|---|---|---|---|
-| 1 | major | srs.md §3.2 REQ-004 | | | | n/a: tài liệu | open <!-- open / fixed / won't fix --> |
-<!-- Repro (critical / major khi review code): lệnh fail khi lỗi còn, vd `pytest tests/test_x.py::test_y` (`|` viết `\|`),
-     hoặc `R1: <lệnh>` chạy file của khối R1 ở mục 3b; `n/a: <lý do>` khi không phải hành vi chạy được.
-     scripts/repro.py chạy cột này: không tái hiện / thiếu → hạ thành câu hỏi. -->
-
-## 3b. Repro
-<!-- Mỗi khối: heading `#### R<n> \`<đường dẫn file>\`` + code block. repro.py ghi file, chạy lệnh, xoá file.
-#### R1 `tests/test_repro_r1.py`
-```python
-def test_total_empty():
-    assert total([]) == 0
-```
--->
-
-| # | Repro | Kết quả (repro.py) |
-|---|---|---|
+| # | Mức độ | Vị trí | Vấn đề | Lý do | Đề xuất sửa | Trạng thái |
+|---|---|---|---|---|---|---|
+| 1 | major | srs.md §3.2 REQ-004 | | | | open <!-- open / fixed / won't fix --> |
 
 ## 4. Câu hỏi cho tác giả
 

@@ -12,21 +12,17 @@ i18n:
 safety:
   protected_branches: [main, master, production]
   protected_branch_push: ask      # ask | deny | allow — push thẳng lên protected branch
-  require_confirmation: true      # hook hỏi trước lệnh khó hoàn tác: rm -r/-f, git reset --hard / clean -f / restore,
-                                  #   push --force, DROP / TRUNCATE, migrate; export hỏi trước khi ghi đè file
-  max_files_per_task: 20          # hook chặn implementer sửa file thứ N+1 → agent dừng, đề xuất chia nhỏ (0 = tắt)
+  require_confirmation: true      # hỏi trước thao tác khó hoàn tác (xoá file, ghi đè tài liệu, migrate DB)
+  max_files_per_task: 20          # task sửa nhiều hơn → dừng, đề xuất chia nhỏ
   lock_approved_docs: true        # tài liệu đã được review duyệt (baseline) không được sửa nếu không có change request
   secret_allow: []                # file bí mật được phép đọc, ví dụ [.env.local]
 
 # Git
 git:
-  auto_commit: false              # true: implement tự commit sau khi task qua kiểm tra · false: hook hỏi người dùng mỗi lần commit
-                                  #   (agent con không bao giờ commit — hook chặn)
+  auto_commit: false              # true: implement tự commit sau khi task qua kiểm tra
   commit_on_review_pass: false    # true: chỉ commit sau khi review pass
-  commit_style: conventional      # conventional (feat:, fix:...) — hook chặn message sai dạng | free
-  branch_pattern: "{owner}/{type}/{name}"  # hook chặn tạo nhánh / commit trên nhánh sai dạng ("" = tắt). {owner} = mã owner
-                                  #   (như Q-<MÃ>, không phân biệt hoa thường), {name} = TASK-xxx-tên-ngắn. Repo chưa có commit → bỏ qua
-  branch_types: [feat, fixbug, design, docs, test, refactor, perf, chore]   # giá trị được phép của {type}
+  commit_style: conventional      # conventional (feat:, fix:...) | free
+  branch_pattern: "feature/{task-id}-{slug}"
 
 # Gate chuyển pha
 gates:
@@ -44,11 +40,6 @@ review:
     code: [correctness, security, maintainability, convention]
   block_on: [critical, major]     # mức lỗi chặn gate
   max_rounds: 3                   # review fail → agent của pha tự sửa rồi review lại, tối đa N vòng, sau đó hỏi người dùng
-  require_repro: true             # review code: phát hiện critical / major phải có Repro chạy được (scripts/repro.py), không tái hiện → câu hỏi
-  repro_timeout: 300              # giây mỗi lệnh repro
-  adversarial:                    # review code: thêm reviewer "phá diff" — tốn token × số model
-    enabled: false
-    models: []                    # mỗi phần tử một reviewer, vd [opus, sonnet]; trống = model mặc định
 
 # Implement (/sdlc-builder:implement)
 implement:
@@ -60,7 +51,7 @@ breezing:
   enabled: false
   default_parallel: 2             # số implementer chạy song song
   max_retakes: 3                  # số lần làm lại 1 task trước khi chuyển cho người dùng
-  # breezing.enabled: false → hook chỉ cho 1 implementer chạy cùng lúc; true → tối đa default_parallel
+  state_file: .sdlc/state/breezing.json
 
 # Test (/sdlc-builder:test)
 test:
@@ -69,29 +60,6 @@ test:
   evidence: true                  # lưu bằng chứng (log, screenshot) cho từng test case
   evidence_dir: test-design/evidence
   personal_results: [unit]        # mức test ghi kết quả vào thư mục cá nhân test-results/<tester>/ thay vì test spec chung
-  strategy: pyramid               # pyramid: nhiều UT, ít IT/E2E | trophy: ưu tiên IT/E2E với DB/dịch vụ thật, UT chỉ cho logic thuần
-  techniques: [property, snapshot]  # kỹ thuật qa-engineer được chọn ngoài example: property | snapshot ([] = chỉ example);
-                                  #   `model` (chạy lại counterexample TLA+ của DD) luôn bật khi DD có mô hình
-  mutation:                       # mutation testing — đo chất lượng bộ test (pha test, sau khi chạy test tự động)
-    enabled: false                # người dùng tự bật; cần lệnh `mutation` trong pack (mutmut / Stryker / PIT)
-    scope: changed                # changed: chỉ file code của increment / TASK đang test | all: toàn bộ (rất chậm)
-    threshold: 0                  # % mutation score tối thiểu để qua gate; 0 = chỉ báo cáo, không chặn
-  fuzz:                           # fuzzing — điểm nhận input không tin cậy (parser, import file, API public)
-    enabled: false                # người dùng tự bật; cần lệnh `fuzz` trong pack (atheris / Jazzer / schemathesis)
-    time_budget: 60s              # thời gian chạy tối đa mỗi target
-
-# Kiểm chứng hình thức — mô hình TLA+ cho DD phức tạp (/sdlc-builder:design detail, bước model-check: scripts/tla_check.py)
-formal:
-  tla:
-    enabled: true                 # designer viết bất biến + mô hình TLA+ khi DD có logic phức tạp (state machine, nhiều điều kiện
-                                  #   chồng chéo, retry, đồng thời, workflow duyệt); false → không mô hình hoá
-    confirm: true                 # true (yes): trước khi viết DD, designer đề xuất DD nào dùng TLA+ → NGƯỜI DÙNG duyệt danh sách
-                                  # false (no): designer toàn quyền quyết định (vẫn ghi lý do trong DD, reviewer vẫn xem)
-    runner: auto                  # auto: statechart (pstack) nếu tìm thấy, không thì tlc | statechart | tlc
-    statechart: ""                # đường dẫn script statechart; trống → bản mới nhất trong ~/.claude/plugins/cache/*/pstack/*/
-                                  #   (cần Node ≥ 22.18; lần đầu tự cài TLC + Java qua mise, cần mạng)
-    tla2tools: ""                 # đường dẫn tla2tools.jar cho runner tlc (cần java); trống → env TLA2TOOLS_JAR → `tlc` trong PATH
-    timeout_seconds: 600          # mỗi lần chạy TLC
 
 # Xuất tài liệu Office (/sdlc-builder:export) — Markdown vẫn là nguồn, file Office là bản xuất
 office:
@@ -111,20 +79,22 @@ packs:
 # Advisor: model mạnh hơn được hỏi ý kiến khi bị kẹt
 advisor:
   enabled: true
-  model: opus                     # fable | opus | sonnet | haiku | inherit — hook đặt model khi gọi agent advisor
-  max_consults_per_task: 3        # hook chặn lần hỏi thứ N+1 cho cùng TASK-xxx (không có TASK → cùng phiên); 0 = không giới hạn
+  mode: on-demand                 # on-demand: chỉ hỏi khi cần | always: hỏi trước mỗi quyết định thiết kế
+  model: opus                    # fable | opus | sonnet
+  max_consults_per_task: 3
   retry_threshold: 2              # cùng một lỗi health check lặp lại N lần → hook cho agent dừng sớm (result advise) để hỏi advisor
+  consult_before_user_escalation: true
 
-# Dọn dẹp file trạng thái để context không phình — mở phiên: file vượt max_lines → hook cảnh báo, command dọn
+# Dọn dẹp file trạng thái để context không phình
 cleanup:
   state:
-    max_lines: 200                # .sdlc/state.yaml → chuyển task done cũ sang .sdlc/archive/
-  history:
-    max_lines: 1000               # .sdlc/history.log → dời dòng trước `version close` gần nhất sang .sdlc/archive/<phiên bản>/
+    archive_after_days: 7         # task đã xong lâu hơn → chuyển sang .sdlc/archive/
+    max_lines: 200
   session_log:
-    max_lines: 500                # .sdlc/state/runs.log → chuyển dòng cũ sang state/runs-<ngày>.log
+    archive_after_days: 30
+    max_lines: 500
   claude_md:
-    max_lines: 100                # CLAUDE.md → đề xuất rút gọn
+    max_lines: 100                # CLAUDE.md dài hơn → đề xuất rút gọn
 
 # Giám sát tiến độ — /sdlc-builder:status và hook cảnh báo
 monitor:
@@ -137,10 +107,11 @@ monitor:
 
 # Điều phối agent — workflows/ và các skill giao việc cho subagent
 orchestration:
-  max_agents: 8                   # hook chặn gọi thêm agent khi đã có N agent của plugin đang chạy (0 = không giới hạn)
-  models:                         # hook đặt model khi gọi agent: fable | opus | sonnet | haiku | inherit (= model phiên chính)
-    requirements-analyst: inherit
-    codebase-analyst: inherit
+  max_agents: 8                   # tổng số agent tối đa trong 1 workflow
+  agent_timeout_minutes: 30       # agent chạy quá lâu → dừng, báo người dùng
+  advisor_ttl_seconds: 600        # dùng lại ý kiến advisor cho cùng vấn đề trong N giây
+  models:                         # model theo vai trò: fable | opus | sonnet | haiku | inherit
+    planner: inherit
     designer: opus
     qa-engineer: opus
     implementer: sonnet
@@ -151,12 +122,10 @@ orchestration:
 # Health check + vòng tự sửa — hook SubagentStop (scripts/subagent_stop.py)
 health_check:
   max_attempts: 3                 # check fail → chặn agent dừng, đưa log để tự sửa; hết lượt → command gọi advisor / hỏi người dùng
-  code: [build, lint, rules, test]  # lệnh trong profile stack.commands chạy khi implementer kết thúc (lệnh trống → bỏ qua)
-                                  #   rules: rule tĩnh của pack (scripts/rules.py — tool, regex, import boundary); không cần khai lệnh
+  code: [build, lint, test]       # lệnh trong profile stack.commands chạy khi implementer kết thúc (lệnh trống → bỏ qua)
   test_scope: changed             # changed: chỉ test / lint liên quan tới file agent đã sửa (cần stack.commands.test_changed / lint_changed,
                                   #   thiếu → chạy lệnh đầy đủ) · all: luôn chạy toàn bộ
   require_tests: true             # file code đã sửa mà không tìm thấy unit test tương ứng → fail, yêu cầu viết test
-                                  #   (test có dòng `covers: <đường dẫn | thư mục/ | glob>` trỏ tới file cũng tính — IT bao phủ)
   timeout_seconds: 600
   # tài liệu (requirements-analyst, designer, qa-engineer, release-manager): placeholder, comment template còn sót,
   # ID trùng, (chờ Q-xxx) của câu đã trả lời, Message ID / REQ không tồn tại
@@ -174,6 +143,4 @@ hooks:
   self_heal: true                 # agent kết thúc: health check + vòng tự sửa (health_check.*)
   main_doc_check: true            # phiên chính dừng: kiểm tra tài liệu phiên đã sửa (cần self_heal), tối đa health_check.max_attempts
   metrics: true                   # agent kết thúc: ghi thời gian, token, kết quả vào state/runs.log (status metrics)
-  agent_guard: true               # gọi agent: model theo orchestration.models / advisor.model, max_agents, breezing, advisor.*
-  git_guard: true                 # git commit / tạo nhánh: agent con bị chặn, git.branch_pattern, git.commit_style, git.auto_commit
   prompt_log: true                # mọi prompt → state/runs.log (lệnh plugin: tên + tham số; prompt khác: 120 ký tự đầu)

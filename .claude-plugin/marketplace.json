@@ -7,9 +7,9 @@
   },
   "plugins": [
     {
-      "name": "sdlc-builder",
+      "name": "aidlc-wf-builder",
       "source": "./",
-      "description": "SDLC framework cho Claude Code"
+      "description": "AI-DLC framework cho Claude Code"
     }
   ]
 }

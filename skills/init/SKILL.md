@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /sdlc-builder:init — Khởi tạo SDLC
 
-**Thứ tự bước: `.sdlc/flows/init.yaml` của dự án nếu có (ghép với flow plugin khi có `extends`), không thì `${CLAUDE_PLUGIN_ROOT}/flows/init.yaml`** — đọc flow và thực hiện lần lượt từng bước (quy tắc: `${CLAUDE_PLUGIN_ROOT}/flows/README.md`). Các mục dưới đây là chi tiết của từng bước (`self#...` trong flow).
+**Thứ tự bước: `${CLAUDE_PLUGIN_ROOT}/flows/init.yaml`** — đọc flow và thực hiện lần lượt từng bước (quy tắc: `${CLAUDE_PLUGIN_ROOT}/flows/README.md`). Các mục dưới đây là chi tiết của từng bước (`self#...` trong flow).
 
 Kết quả:
 1. Khung thư mục dự án theo methodology + loại dự án ([layouts.md](layouts.md)).
@@ -34,7 +34,7 @@ Bỏ qua nếu `$ARGUMENTS` có `lang=<mã>` hoặc `.sdlc/config.yaml` đã có
 
 Hỏi trong **một** lần (AskUserQuestion, 3 câu hỏi). Bỏ qua câu đã có trong `$ARGUMENTS`.
 
-- **Methodology**: `waterfall` | `hybrid` (waterfall lai: yêu cầu + thiết kế cơ bản làm trước, rồi lặp theo increment, cuối cùng system test + UAT) | `v-model` | `agile`. Đã có `.sdlc/methodologies/*.yaml` → liệt kê thêm các methodology đó. "Other" (methodology riêng) → hỏi tên + methodology gốc (`base`) + pha muốn bỏ / thêm / đổi tiêu chí, ghi `.sdlc/methodologies/<tên>.yaml` theo [gates.md](../sdlc-core/gates.md#methodology-của-dự-án), chạy `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/test_flows.py --project .` tới khi không lỗi. Layout Bước 4 lấy theo `base`.
+- **Methodology**: `waterfall` | `hybrid` (waterfall lai: yêu cầu + thiết kế cơ bản làm trước, rồi lặp theo increment, cuối cùng system test + UAT) | `v-model` | `agile`
 - **Ngôn ngữ tài liệu** (`docs_lang`): `vi` | `en` | `ja` — liệt kê ngôn ngữ đã chọn ở Bước 0 đầu tiên (Recommended); có "Other" để nhập ngôn ngữ khác
 - **Loại dự án**: `greenfield` (phát triển mới) | `feature` (thêm/cập nhật tính năng) | `maintenance` (bảo trì, sửa lỗi) | `migration` (chuyển đổi hệ thống/stack) | `mvp` (chỉ yêu cầu → code, bỏ design và qa). Đổi loại khi sang chu kỳ sau: `/sdlc-builder:release close`
 
@@ -46,7 +46,7 @@ Dùng [`stack-detect`](../sdlc-core/stack-detect.md) → khối `stack:` (ngôn 
 
 Với `migration`: hỏi thêm **stack đích** (stack hiện tại là stack nguồn).
 
-Có UI → hỏi công cụ thiết kế như 3b. `config.test.ui_tool` lấy theo tool E2E đã có trong repo (`playwright.config.*`, `cypress.config.*`, dependency selenium); chưa có → hỏi như 3b (mặc định Playwright). Không có UI → `none`.
+Có UI → `config.test.ui_tool` lấy theo tool E2E đã có trong repo (`playwright.config.*`, `cypress.config.*`, dependency selenium); chưa có → hỏi như 3b (mặc định Playwright). Không có UI → `none`.
 
 ### 3b. Repo chưa có code (thường là greenfield) → hỏi stack dự kiến
 
@@ -58,7 +58,7 @@ Hỏi trong **một** lần (AskUserQuestion), mỗi câu có lựa chọn "Othe
 - **Database**: PostgreSQL | MySQL | SQL Server | Oracle
 
 Có UI → hỏi thêm (cùng một lần AskUserQuestion):
-- **Công cụ thiết kế**: Figma | Penpot (cả hai: xin link file) | không dùng → `ui.tool` (`figma` | `penpot` | `none`), `ui.file_url`. Chọn Figma / Penpot → sau khi ghi profile, in mục **Kết nối** của pack (`scripts/pack.py ui-<tool> --sections "Kết nối"`); Penpot: hỏi `penpot_mode` (`remote` — server / SaaS | `local`) → `stack.pack_options`. Chưa kết nối MCP không chặn init. Không ghi key MCP vào repo.
+- **Công cụ thiết kế**: Figma (xin link file) | không dùng → `ui.tool`, `ui.file_url`.
 - **UI kit / template** → `ui.kit`, `ui.template`: đề xuất 2–3 lựa chọn hợp frontend (React/Next: shadcn-ui + shadcn-admin, MUI, Ant Design Pro; Vue: Vuetify, PrimeVue; Angular: Angular Material, PrimeNG), Recommended là kit phổ biến nhất của frontend đó. Không chấp nhận "tự viết CSS từ đầu" làm mặc định — giao diện tự dựng thường đơn điệu.
 - **Công cụ test UI** (UI script nhóm B, có chụp evidence): Playwright (mặc định, Recommended) | Cypress | Selenium | không dùng → `config.test.ui_tool`.
 
@@ -77,9 +77,9 @@ Từ câu trả lời, chọn `stack.packs` (framework có pack — [packs](../s
 
 1. Tạo các thư mục đã xác nhận. Mỗi thư mục lá có một `README.md` ngắn (1–3 dòng): mục đích thư mục, loại tài liệu đặt ở đây, viết bằng ngôn ngữ `docs_lang`. (README giúp git giữ thư mục rỗng.)
 2. Ghi `.sdlc/profile.yaml` theo mẫu (`docs_lang` = lựa chọn ở Bước 2), điền `paths` khớp với thư mục thực tế đã tạo.
-3. Ghi `.sdlc/config.yaml` từ mẫu, giữ giá trị mặc định; `i18n.language` = lựa chọn ở Bước 0. Chỉ hỏi người dùng 3 điểm: `git.auto_commit`, `gates.approval` và `test.strategy` (`pyramid` mặc định | `trophy` — ưu tiên integration / E2E với DB thật; Recommended khi app chủ yếu là CRUD / tích hợp) (`test.ui_tool` lấy từ Bước 3). `test.mutation.enabled`, `test.fuzz.enabled` để `false` — không hỏi; nhắc trong báo cáo cuối là có thể bật trong `.sdlc/config.yaml`. Loại `mvp` → mặc định `review.max_rounds: 1` (review 1 vòng); hỏi thêm có muốn bỏ hẳn review không (`gates.require_review: false`). Đã có file → giữ nguyên, chỉ thêm khóa còn thiếu.
+3. Ghi `.sdlc/config.yaml` từ mẫu, giữ giá trị mặc định; `i18n.language` = lựa chọn ở Bước 0. Chỉ hỏi người dùng 2 điểm: `git.auto_commit` và `gates.approval` (`test.ui_tool` lấy từ Bước 3). Loại `mvp` → mặc định `review.max_rounds: 1` (review 1 vòng); hỏi thêm có muốn bỏ hẳn review không (`gates.require_review: false`). Đã có file → giữ nguyên, chỉ thêm khóa còn thiếu.
 4. Ghi `.sdlc/state.yaml` ban đầu theo `../sdlc-core/state.md`: `current_phase` = pha đầu tiên của methodology, `iteration: 1`. Tạo `.sdlc/history.log` với dòng `init` (định dạng ở state.md). Đã có → giữ nguyên.
-5. Tạo `.sdlc/locks.json` = `{"locked": [], "unlocked": []}` (định dạng: `../sdlc-core/state.md`). `feature` / `maintenance` / `migration` có sẵn tài liệu yêu cầu / thiết kế đã được khách hàng duyệt → hỏi người dùng có đăng ký làm baseline không (thêm vào `locked`, `phase: existing`) để mọi sửa đổi phải qua CR. Thêm `.sdlc/state/` và `.sdlc/index/` (chỉ mục sinh tự động) vào `.gitignore` của dự án (state cá nhân + file tạm của hook). Thêm hai dòng `merge=union` vào `.gitattributes` của dự án (`../sdlc-core/state.md`, không trùng dòng có sẵn) để file chỉ-thêm-dòng không conflict khi nhiều người làm song song.
+5. Tạo `.sdlc/locks.json` = `{"locked": [], "unlocked": []}` (định dạng: `../sdlc-core/state.md`). `feature` / `maintenance` / `migration` có sẵn tài liệu yêu cầu / thiết kế đã được khách hàng duyệt → hỏi người dùng có đăng ký làm baseline không (thêm vào `locked`, `phase: existing`) để mọi sửa đổi phải qua CR. Thêm `.sdlc/state/` vào `.gitignore` của dự án (state cá nhân + file tạm của hook). Thêm hai dòng `merge=union` vào `.gitattributes` của dự án (`../sdlc-core/state.md`, không trùng dòng có sẵn) để file chỉ-thêm-dòng không conflict khi nhiều người làm song song.
 6. Tạo `.sdlc/memory/decisions.md`, `patterns.md` với phần đầu theo `../memory/formats.md` (nếu chưa có). Ghi luôn **DEC-001** tóm tắt lựa chọn methodology / loại dự án / stack vừa chốt.
    Repo có bộ nhớ của công cụ khác (`.claude/memory/decisions.md`, `patterns.md`, `AGENTS.md`...) → đề xuất skill `memory` migrate.
 
@@ -94,7 +94,7 @@ Chỉ khi Bước 3b đã chạy (`has_code == false`) và có `source-code/`:
 
 ## Bước 5b — Hiện trạng hệ thống (repo đã có code)
 
-`feature` / `maintenance` / `migration` → hỏi người dùng có lập hiện trạng ngay không (tốn thời gian với repo lớn). Nêu lựa chọn `/sdlc-builder:adopt` (chạy sau init): ngoài hiện trạng còn đối chiếu tài liệu cũ, lập tài liệu có ID và test theo chuẩn, từng module — nên dùng khi có tài liệu cũ hoặc sẽ phát triển lâu dài. Đồng ý lập ngay → [`codebase-analysis`](../sdlc-core/codebase-analysis.md) chế độ hiện trạng → `docs/system-overview/`. Không → nhắc rằng `plan` / `design` sẽ cần nó.
+`feature` / `maintenance` / `migration` → hỏi người dùng có lập hiện trạng ngay không (tốn thời gian với repo lớn). Đồng ý → [`codebase-analysis`](../sdlc-core/codebase-analysis.md) chế độ hiện trạng → `docs/system-overview/`. Không → nhắc rằng `plan` / `design` sẽ cần nó.
 
 ## Bước 6 — CLAUDE.md
 

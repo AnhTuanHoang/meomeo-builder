@@ -9,8 +9,6 @@ Nhiều người làm song song trên git → tách theo câu hỏi "người kh
 | `.sdlc/locks.json` | ✅ chung | Baseline |
 | `.sdlc/state/local.yaml` | ❌ cá nhân | Con trỏ làm việc: `current_increment` |
 | `.sdlc/state/runs.log` | ❌ cá nhân | Nhật ký từng lần chạy command, vòng tự sửa, health check |
-| `.sdlc/state/decisions.tsv` | ❌ cá nhân | Quyết định command tự đưa ra không hỏi người dùng (`scripts/decision.py`) |
-| `.sdlc/formal/<mô hình>.json` | ✅ chung | Code mà mô hình TLA+ bao phủ + hash lúc đồng bộ (`scripts/formal_sync.py`) — để cả team thấy mô hình lệch |
 
 `.sdlc/state/` nằm trong `.gitignore`. `.gitattributes` của dự án (init tạo) cho git tự gộp file chỉ-thêm-dòng khi merge:
 ```
@@ -21,7 +19,7 @@ Không dùng `union` cho `state.yaml` / `locks.json` (gộp mù làm hỏng cấ
 
 ## .sdlc/state.yaml
 
-Chỉ command ghi file này; agent trả kết quả để command ghi. Giữ ngắn — chi tiết nằm trong tài liệu, state chỉ lưu trạng thái và đường dẫn. Quá `config.cleanup.state.max_lines` dòng → (hook cảnh báo khi mở phiên) chuyển task `done` cũ nhất sang `.sdlc/archive/state-<ngày>.yaml`.
+Chỉ command ghi file này; agent trả kết quả để command ghi. Giữ ngắn — chi tiết nằm trong tài liệu, state chỉ lưu trạng thái và đường dẫn. Quá `config.cleanup.state.max_lines` dòng → chuyển task `done` cũ hơn `archive_after_days` ngày sang `.sdlc/archive/state-<ngày>.yaml`.
 
 ```yaml
 version: 1
@@ -53,18 +51,9 @@ phases:
 tasks:
   - id: TASK-001
     title: API đăng nhập
-    type: feature                   # feature | bugfix | perf — cách làm và bằng chứng theo loại (implement/SKILL.md#3b)
-    goal: Người dùng đăng nhập bằng email + mật khẩu, nhận token
-    done_check: "POST /api/login trả 200 + token với tài khoản đúng, 401 với sai; UT-001..003 pass"   # pass / fail được
-    evidence: [output test UT-001..003, response mẫu của curl]   # bằng chứng phải nộp khi done
-    known: "BUG-002: token hết hạn sai múi giờ"                   # điều đã biết (log, repro, BUG, link) — tuỳ chọn
-    constraints: "không đổi schema bảng users"                    # ràng buộc thật — tuỳ chọn
     status: todo                    # todo | in-progress | done | blocked
     links: [DD-003, UT-001, UT-002]
     files: []                       # file đã sửa (implementer trả về)
-    proof: {}                       # implementer trả, command ghi — gate_check kiểm theo type:
-                                    #   feature {check, result: pass} · bugfix {repro, before: fail, after: pass, root_cause}
-                                    #   perf {metric, unit, direction: lower|higher, baseline, after, target, runs, command}
     updated: 2026-10-23T10:00
 
 bugs:
@@ -76,7 +65,7 @@ change_requests:
 
 ## .sdlc/history.log — lịch sử thay đổi trạng thái (chung)
 
-Mỗi sự kiện **một dòng**, chỉ thêm vào cuối, không sửa / xoá dòng cũ. Chỉ được **dời** (không xoá) dòng cũ sang `.sdlc/archive/<phiên bản>/history.log` khi `release close` hoặc khi quá `config.cleanup.history.max_lines` (hook cảnh báo) — làm ngay sau khi merge vào nhánh chính để `merge=union` không gộp lệch. Cần lịch sử cũ (audit `approve-confirmed`, `gate_override`) → đọc thêm archive. Người = slug `git config user.name` (như `test-results/<tester>/`).
+Mỗi sự kiện **một dòng**, chỉ thêm vào cuối, không sửa / xoá dòng cũ. Người = slug `git config user.name` (như `test-results/<tester>/`).
 
 ```
 <thời điểm> | <người> | <sự kiện> | <đối tượng> | <chi tiết>
@@ -113,7 +102,7 @@ JSON mỗi dòng. Command thêm một dòng khi kết thúc (kể cả dừng gi
 {"time": "2026-10-26T09:59:40", "hook": "agent", "agent": "implementer", "agent_id": "a1b2", "duration_s": 312, "tokens_in": 182000, "tokens_out": 9400, "health": "pass", "heal": 1}
 ```
 `health`: `pass` | `advise` | `exhausted` | `null` (agent không có health check). `heal`: số vòng tự sửa. Tổng hợp: `/sdlc-builder:status metrics` (`scripts/metrics.py`).
-Quá `config.cleanup.session_log.max_lines` → chuyển dòng cũ nhất sang `.sdlc/state/runs-<ngày>.log`.
+Quá `config.cleanup.session_log.max_lines` → chuyển dòng cũ hơn `archive_after_days` sang `.sdlc/state/runs-<ngày>.log`.
 
 ## ID trùng khi làm song song
 

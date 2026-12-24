@@ -10,7 +10,6 @@ Placeholder trong stack.commands.test_changed / lint_changed:
   {odoo_addons}    tên addon Odoo (thư mục có __manifest__.py) chứa file đã sửa, cách nhau dấu phẩy
   {odoo_test_tags} /addon_a,/addon_b — cho --test-tags
 """
-import fnmatch
 import json
 import os
 import re
@@ -112,36 +111,8 @@ def counterparts(stem, ext):
     return []
 
 
-COVERS = re.compile(r"\bcovers:\s*(.+)$", re.M)
-COMMENT_END = re.compile(r"\s*(\*/|-->|\"\"\"|''')\s*$")
-
-
-def covers_map(root, idx):
-    """Test (IT / E2E) khai `covers: a/b.py, src/app/, src/**/*.ts` trong comment → [(mẫu, file test)]."""
-    out = []
-    for paths in idx.values():
-        for p in paths:
-            if not (is_code(p) and is_test(p)):
-                continue
-            try:
-                with open(os.path.join(root, p), encoding="utf-8", errors="ignore") as f:
-                    text = f.read(20000)  # marker nằm ở đầu file
-            except OSError:
-                continue
-            for m in COVERS.finditer(text):
-                pats = COMMENT_END.sub("", m.group(1))
-                out += [(pat, p) for pat in re.split(r"[,\s]+", pats) if pat]
-    return out
-
-
-def _covered(path, pat):
-    pat = pat[2:] if pat.startswith("./") else pat
-    return path == pat or (pat.endswith("/") and path.startswith(pat)) or fnmatch.fnmatch(path, pat)
-
-
 def scope(root, changed, source="."):
-    """→ dict: files (code không phải test), changed_tests, test_files (đã sửa + tìm được), missing,
-    covered (file không có UT cùng tên nhưng được IT / E2E khai `covers:` bao phủ → file test)."""
+    """→ dict: files (code không phải test), changed_tests, test_files (đã sửa + tìm được), missing."""
     code = [f for f in changed if is_code(f)]
     changed_tests = sorted(f for f in code if is_test(f))
     tests = set(changed_tests)
@@ -155,17 +126,7 @@ def scope(root, changed, source="."):
             tests.update(hits)
         elif ext.lower() != ".go" and not NO_TEST.search(f):  # Go: test theo package
             missing.append(f)
-    # IT / E2E không chạy trong health check (chậm, cần môi trường) — chỉ gỡ khỏi missing, chạy ở /sdlc-builder:test
-    covered = {}
-    if missing:
-        cmap = covers_map(root, idx)
-        for f in missing:
-            hit = next((t for pat, t in cmap if _covered(f, pat)), None)
-            if hit:
-                covered[f] = hit
-        missing = [f for f in missing if f not in covered]
-    return {"files": sorted(src), "changed_tests": changed_tests, "test_files": sorted(tests), "missing": missing,
-            "covered": covered}
+    return {"files": sorted(src), "changed_tests": changed_tests, "test_files": sorted(tests), "missing": missing}
 
 
 def _odoo_addon(root, path):

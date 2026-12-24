@@ -165,30 +165,6 @@ def duplicate_ids(root):
     return sorted(i for i, n in found.items() if n > 1)
 
 
-def update_json(root, name, fn):
-    """Đọc - sửa - ghi .sdlc/state/<name> dưới khóa file (hook của agent song song chạy cùng lúc).
-    fn(data) sửa data tại chỗ; giá trị fn trả về được trả lại."""
-    path = sdlc_path(root, "state", name)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".lock", "w") as lk:
-        try:
-            import fcntl
-            fcntl.flock(lk, fcntl.LOCK_EX)
-        except ImportError:  # ponytail: Windows không khóa — hook song song có thể đếm lệch
-            pass
-        try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            data = {}
-        data = data if isinstance(data, dict) else {}
-        out = fn(data)
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(path + ".tmp", path)
-        return out
-
-
 def hook_enabled(config, name, default=True):
     return bool(get(config, "hooks." + name, default))
 
@@ -204,12 +180,6 @@ def deny(reason, decision="deny"):
     emit({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                  "permissionDecision": decision,
                                  "permissionDecisionReason": reason}})
-
-
-def allow_with(tool_input):
-    """PreToolUse: chạy tool với input đã sửa (updatedInput thay TOÀN BỘ input)."""
-    emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                 "updatedInput": tool_input}})
 
 
 def add_context(event, text):
@@ -277,41 +247,3 @@ def rel(root, path):
     except ValueError:
         return path
     return p.replace(os.sep, "/")
-
-
-# ---------- methodology đã phân giải (luật: skills/sdlc-core/gates.md) ----------
-
-PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def _apply_criteria(phases, ec):
-    import fnmatch
-    for pat, ops in (ec or {}).items():
-        for ph in phases:
-            if isinstance(ops, dict) and fnmatch.fnmatch(str(ph.get("id")), pat):
-                if "replace" in ops:
-                    ph["exit_criteria"] = list(ops["replace"] or [])
-                ph["exit_criteria"] = list(ph.get("exit_criteria") or []) + list(ops.get("add") or [])
-
-
-def methodology(root, profile):
-    """→ {name, base, traceability, phases (đã bỏ pha skip, exit_criteria đã áp), skipped, skippable}.
-    Thứ tự: .sdlc/methodologies/<tên>.yaml (base:) → methodologies/<tên>.yaml của plugin; rồi project-types/<loại>.yaml."""
-    import copy
-    name = str(get(profile, "methodology", "waterfall"))
-    proj = load_yaml(sdlc_path(root, "methodologies", name + ".yaml"))
-    plug = os.path.join(PLUGIN_ROOT, "methodologies", "{}.yaml")
-    base = proj.get("base") or (name if os.path.isfile(plug.format(name)) else None)
-    base_m = load_yaml(plug.format(base)) if base else {}
-    m = proj or base_m
-    phases = copy.deepcopy(m.get("phases") or base_m.get("phases") or [])
-    if not isinstance(phases, list) or not all(isinstance(p, dict) for p in phases):
-        raise ValueError(f"không đọc được pha của methodology `{name}` — cần PyYAML (pip install pyyaml)")
-    if proj:
-        _apply_criteria(phases, proj.get("exit_criteria"))
-    pt = load_yaml(os.path.join(PLUGIN_ROOT, "project-types", f'{get(profile, "project_type", "")}.yaml'))
-    skip = set(pt.get("skip") or [])
-    _apply_criteria(phases, pt.get("exit_criteria"))
-    return {"name": name, "base": base, "traceability": m.get("traceability") or base_m.get("traceability"),
-            "phases": [p for p in phases if p.get("id") not in skip], "skipped": sorted(skip),
-            "skippable": list(pt.get("skippable") or [])}

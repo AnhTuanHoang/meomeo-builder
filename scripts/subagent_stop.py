@@ -33,13 +33,9 @@ def code_commands(root, profile, config, inp):
             changed = ts.files_from_git(root)
         sc = ts.scope(root, changed, c.get(profile, "paths.source", "."))
     cmds = []
-    for name in c.get(config, "health_check.code", ["build", "lint", "rules", "test"]) or []:
+    for name in c.get(config, "health_check.code", ["build", "lint", "test"]) or []:
         full = c.get(profile, f"stack.commands.{name}", "")
         scoped = c.get(profile, f"stack.commands.{name}_changed", "") if sc is not None else ""
-        if name == "rules":  # rule tĩnh của pack (scripts/rules.py) — không cần khai lệnh trong profile
-            rules_py = 'python3 "' + os.path.join(c.PLUGIN_ROOT, "scripts", "rules.py") + '"'
-            full = full or rules_py
-            scoped = scoped or (rules_py + " {files}" if sc is not None else "")
         if scoped:
             if not sc["files"] and not sc["test_files"]:
                 notes.append(f"`{name}`: agent không sửa file code — bỏ qua.")
@@ -63,8 +59,7 @@ def check_code(root, profile, config, inp=None):
         errors.append("Chưa có unit test cho file đã sửa (health_check.require_tests): "
                       + ", ".join(missing[:15])
                       + "\nViết test theo test case UT của task, đặt tên theo quy ước của stack "
-                        "(vd. test_foo.py, FooTest.java, foo.test.ts). File đã được integration / E2E test "
-                        "bao phủ → thêm comment `covers: <đường dẫn file | thư mục/ | glob>` ở đầu file test đó.")
+                        "(vd. test_foo.py, FooTest.java, foo.test.ts).")
     for name, cmd in cmds:
         try:
             p = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True, timeout=timeout)
@@ -80,7 +75,7 @@ def check_code(root, profile, config, inp=None):
 
 # ---------- docs ----------
 
-PLACEHOLDER = re.compile(r"YYYY-MM-DD|<Tên [^>]*>|<mã dự án>|\b(REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR|INV)-(?:[A-Z0-9]+-)?0xx\b")
+PLACEHOLDER = re.compile(r"YYYY-MM-DD|<Tên [^>]*>|<mã dự án>|\b(REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR)-(?:[A-Z0-9]+-)?0xx\b")
 TEMPLATE_MARK = "<!-- Template: templates/"
 DEF_HEADING = re.compile(r"^#{2,4}\s+((?:REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR|INC|ADR)-(?:[A-Z0-9]+-)?\d+)\b", re.M)
 WAIT_Q = re.compile(rf"\(chờ ({c.Q_ID})\)")
@@ -271,32 +266,11 @@ def log_agent(root, config, inp, agent, health=None, heal=0):
                         "health": health, "heal": heal})
 
 
-def release(root, inp, agent):
-    """Agent đã dừng hẳn → trả slot (orchestration.max_agents / breezing) và danh sách file (safety.max_files_per_task)."""
-    def drop_slot(d):
-        slots = d.get("slots", [])
-        for i, s in enumerate(slots):
-            if s.get("agent") == agent:
-                del slots[i]
-                break
-
-    def drop_files(d):
-        d.pop(str(inp.get("agent_id") or ""), None)
-
-    c.update_json(root, "agents-active.json", drop_slot)
-    c.update_json(root, "task-files.json", drop_files)
-
-
 def main():
     inp = c.read_input()
     root = c.project_dir(inp)
     if not os.path.exists(c.sdlc_path(root, "profile.yaml")) or not c.is_plugin_agent(inp):
         return
-    heal(inp, root)  # chặn dừng (block) → SystemExit, agent chạy tiếp nên giữ slot
-    release(root, inp, c.agent_name(inp))
-
-
-def heal(inp, root):
     profile, config, _ = c.load_project(root)
     agent = c.agent_name(inp)
     heal_on = c.hook_enabled(config, "self_heal")

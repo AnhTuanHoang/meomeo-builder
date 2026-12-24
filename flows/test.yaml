@@ -35,24 +35,9 @@ steps:
     output: [manual_results]
     mode: optional
 
-  - id: mutation
-    say: Mutation testing trên code thay đổi — mutation score, mutant sống → báo cáo (không phải BUG)
-    uses: [self#3., agent:tester, ref:sdlc-core/packs/README.md]
-    condition: "config.test.mutation.enabled == true, mức unit / integration, và test tự động của mức đã pass hết"
-    writes: ["{{profile.paths.test_design}}/test-reports/mutation-<mức>-<ngày>.md"]
-    output: [mutation_score, surviving_mutants]
-    mode: optional
-
-  - id: fuzz
-    say: Fuzzing case có Kỹ thuật fuzz, mỗi target tối đa config.test.fuzz.time_budget — crash → NG + BUG, input vào corpus
-    uses: [self#4., agent:tester, ref:sdlc-core/packs/README.md]
-    condition: "config.test.fuzz.enabled == true và test spec của mức có case Kỹ thuật fuzz"
-    output: [fuzz_results]
-    mode: optional
-
   - id: record-results
     say: Ghi kết quả — UT → test-results/<tester>/ (cá nhân); mức khác → test spec của mức
-    uses: [self#5., ref:sdlc-core/test-results.md, template:test/test-result.md]
+    uses: [self#3., ref:sdlc-core/test-results.md, template:test/test-result.md]
     writes:
       - "{{profile.paths.test_design}}/test-results/{{tester}}/UT-<tính năng>.md   # mức trong config.test.personal_results"
       - "test spec của mức (IT / ST / UAT)"
@@ -60,7 +45,7 @@ steps:
 
   - id: bugs
     say: Case NG → BUG-xxx, gợi ý /sdlc-builder:implement sửa BUG
-    uses: [self#5., template:test/bug-report.md]
+    uses: [self#3., template:test/bug-report.md]
     condition: "có kết quả NG"
     writes: [test-design/bugs/]
     mode: required
@@ -73,7 +58,7 @@ steps:
 
   - id: close
     say: Thủ tục kết thúc — state, ma trận truy vết (cột Kết quả), đề xuất memory lessons (pitfall)
-    uses: [self#6., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    uses: [self#4., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
     writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
     mode: required
 
@@ -90,7 +75,6 @@ on_success:
   message: |
     {{report}}
     ✅ Test {{levels}}: {{ok}} OK · {{ng}} NG · {{blocked}} blocked · {{not_run}} chưa chạy — {{bug_count}} BUG mới.
-    {{mutation_score}}   (mutation score / số mutant sống — chỉ khi bật config.test.mutation)
     Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
 
 on_error:

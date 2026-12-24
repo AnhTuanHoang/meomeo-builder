@@ -198,8 +198,6 @@ Loại dự án **không đổi thứ tự pha**, chỉ đổi nội dung trong 
 | `maintenance` | Bỏ: `plan increments`, `review increment` (hybrid). Được bỏ (hỏi bạn): các pha design, `test integration` | `plan` = tiếp nhận + tái hiện bug (`docs/issues/BUG-xxx.md`). `qa`: test tái hiện phải fail trước khi sửa. `implement`: ghi root cause |
 | `migration` | — | `plan`: inventory hệ thống cũ. Design: mapping cũ → mới, chiến lược chuyển đổi. Test: so sánh cũ / mới, đối chiếu dữ liệu, diễn tập chuyển dữ liệu. Release: cutover-plan |
 
-Hệ thống đang chạy, tài liệu cũ lệch hoặc thiếu → `/sdlc-builder:adopt` sau `init`: chọn độ sâu cho từng module (`full` / `basic` / `map`, chỉ làm sâu phần sắp sửa), chỗ tài liệu và code mâu thuẫn được hỏi bạn chứ không tự chọn; các chỗ thiếu / lệch gom vào `gap-plan.md` để bạn chốt ưu tiên. Mục lập từ code có `[as-is]`, không bị đòi TASK / test cho tới khi bị thay đổi. Hướng dẫn từng bước: [ADOPT-GUIDE.md](ADOPT-GUIDE.md).
-
 Dự án có sẵn tài liệu đã được khách hàng duyệt → lúc `init` có thể đăng ký làm baseline, sửa phải qua CR.
 
 ## A5. Việc xuyên suốt (không thuộc pha nào)
@@ -211,87 +209,6 @@ Dự án có sẵn tài liệu đã được khách hàng duyệt → lúc `init
 | **Quyết định, bài học** | `.sdlc/memory/decisions.md` (DEC), `patterns.md` (PAT) | DEC chỉ cho quyết định đổi cách chạy plugin / quy trình hoặc cực lớn; quyết định khác nằm trong SRS, thiết kế (quy tắc chung → Quy ước chung của thiết kế cơ bản), ADR. Claude đề xuất ghi; bạn đồng ý mới ghi. Tìm lại: `/sdlc-builder:memory search <từ khóa>` |
 | **Truy vết** | `test-design/traceability-matrix.md` | REQ ↔ BD/DD/SCR ↔ test case ↔ TASK ↔ kết quả; Claude tự cập nhật |
 | **Biên bản họp** | `docs/meeting-notes/` | Quyết định → DEC, câu hỏi → Q |
-
-## A5b. Chất lượng test và kiểm chứng hình thức
-
-Ba lớp, bật dần theo nhu cầu. Cấu hình trong `.sdlc/config.yaml`; thư viện / lệnh theo stack nằm ở mục **Kỹ thuật test** của pack (python, django, fastapi, odoo, spring-boot, vue3-ts).
-
-**1. Ưu tiên integration / E2E** — `test.strategy`
-
-| Giá trị | Ý nghĩa |
-|---|---|
-| `pyramid` (mặc định) | Nhiều unit test, ít integration / E2E |
-| `trophy` | Integration test chạy với DB / dịch vụ thật (Testcontainers, docker compose) là chính; unit test chỉ cho logic thuần (tính toán, validate). Mọi IT scenario phải có script |
-
-Với `trophy`, controller / repository không cần unit test mock từng lớp: ghi comment `covers: <file | thư mục/ | glob>` ở đầu file IT, hook kiểm tra khi implement tính các file đó là đã có test (IT không chạy trong hook — chạy ở `/sdlc-builder:test`).
-
-```python
-# tests/integration/test_booking_flow.py
-# covers: src/app/booking/, src/repo/booking_repo.py
-```
-
-**2. Kỹ thuật test** — cột **Kỹ thuật** trong test spec UT (nhóm A) và IT
-
-| Kỹ thuật | Dùng khi | Bật |
-|---|---|---|
-| `example` | Mặc định — đầu vào cụ thể, kết quả cụ thể | luôn |
-| `property` | Quy tắc dạng bất biến: tổng ≥ 0, serialize ↔ parse, chạy 2 lần = 1 lần, cũ vs mới (migration) | `test.techniques` (mặc định bật) |
-| `snapshot` | Output có cấu trúc, ổn định: JSON response, component render, file xuất | `test.techniques` (mặc định bật) |
-| `model` | Chạy lại đường lỗi TLA+ (counterexample) của DD trên code thật | tự động khi DD có mô hình |
-| `fuzz` | Input không tin cậy: parser, import file, API public | `test.fuzz.enabled: true` |
-
-Reviewer bắt: test không fail khi hành vi hỏng (assert lỏng, chỉ assert mock được gọi), cập nhật snapshot khi thiết kế không đổi, nới property test để cho pass.
-
-**3. Đo chất lượng bộ test** — mặc định **tắt**, bạn tự bật
-
-| Tính năng | Bật | Chạy ở | Kết quả |
-|---|---|---|---|
-| Mutation testing | `test.mutation.enabled: true` | `/sdlc-builder:test unit` / `integration`, sau khi test pass hết; chỉ code thay đổi (`scope: changed`) | Mutation score + danh sách mutant sống trong `test-design/test-reports/mutation-*.md`. Mutant sống **không phải BUG** → `/sdlc-builder:qa <mức> mutants` để bổ sung case. `threshold > 0` → điểm dưới ngưỡng chặn gate (để `0` lúc đầu, chỉ báo cáo) |
-| Fuzzing | `test.fuzz.enabled: true` | `/sdlc-builder:test`, case có Kỹ thuật `fuzz`, mỗi target tối đa `fuzz.time_budget` | Crash → NG + BUG, input gây crash lưu vào corpus thành regression |
-
-**4. Bất biến + TLA+ cho logic phức tạp** (thiết kế chi tiết) — `formal.tla.enabled` (mặc định bật, chỉ áp dụng khi DD phức tạp)
-
-Khi xử lý có state machine, nhiều điều kiện chồng chéo, retry / timeout, thao tác đồng thời, workflow duyệt nhiều bước:
-
-0. **Chọn DD cần mô hình** — trước khi viết DD, designer đề xuất từng module có / không mô hình + lý do. `formal.tla.confirm: true` (mặc định) → **bạn duyệt danh sách** (bỏ / thêm module), quyết định của bạn là cuối cùng, reviewer không chất vấn lại. `false` → designer tự quyết, reviewer vẫn kiểm (module phức tạp mà bỏ qua → major). Module không mô hình → DD ghi "Không áp dụng — <lý do>", không cần TLC.
-1. Designer viết **bảng bất biến INV-xxx trước** (câu thường, từ yêu cầu / quy tắc nghiệp vụ) — mục 8 của DD.
-2. Rồi viết mô hình `models/<module>.tla` + `.cfg` (phạm vi kiểm nhỏ: 2–3 phần tử mỗi tập) + `.reach.cfg` (trạng thái phải đạt được) + tuỳ chọn `.view.ts` (sơ đồ bằng câu thường).
-3. Bước `model-check` chạy TLC (`scripts/tla_check.py`). Có vi phạm → **đường lỗi ngắn nhất** từng bước → designer sửa thiết kế (không được nới bất biến), ghi vào bảng Counterexample `CE-n`.
-4. Gate design-detail: mô hình pass và kết quả khớp file mô hình hiện tại.
-5. qa-engineer: mỗi `CE-n` → test `model` chạy lại đường lỗi trên code; mỗi INV → property test dạng stateful. `/sdlc-builder:trace check` báo INV / CE chưa có test.
-
-Runner (`formal.tla.runner: auto`): **statechart** của pstack nếu đã cài (cần Node ≥ 22.18 + `mise`; lần đầu tự cài TLC + Java) — có sơ đồ trạng thái Mermaid; không thì **tlc** (`tla2tools.jar` + java, đặt `formal.tla.tla2tools`). Ví dụ đầy đủ: [`examples/tla/booking/`](examples/tla/booking/README.md).
-
-## A5c. Kiểm tra tất định — máy trước, agent sau
-
-Điều gì script / công cụ quyết được thì **máy quyết** (chạy lại cho cùng kết quả, không tốn token); agent (reviewer, prompt) chỉ còn phần cần phán đoán.
-
-| Việc | Công cụ | Chạy khi |
-|---|---|---|
-| Điều kiện gate (đầu ra, câu hỏi, truy vết, TLA+, script test, test pass, mutation) | `scripts/gate_check.py [pha]` | `/sdlc-builder:review` trước reviewer; `status` |
-| Truy vết (khoảng trống, mồ côi, ID treo, INV / CE chưa có test, ma trận) | `scripts/trace_check.py check \| chain <ID> \| rebuild` | `trace`, gate |
-| Rule tĩnh theo stack (ruff / eslint rule có sẵn + regex của pack) | `scripts/rules.py [file]` — mục **Rule tĩnh** của pack | hook khi implementer kết thúc (`health_check.code` có `rules`), `review code` |
-| Import boundary (lớp nào được import lớp nào) | import-linter / dependency-cruiser / ArchUnit — tạo bằng `/sdlc-builder:implement conventions` | như rule tĩnh (khi có file cấu hình); ArchUnit chạy cùng test |
-| Dead code / unused export | vulture / knip (`rules.py --deadcode`) | `review code`, chỉ báo phần liên quan file đã đổi |
-| Mô hình TLA+ | `scripts/tla_check.py` | `design detail` |
-| Phạm vi ảnh hưởng của thay đổi (symbol đổi → nơi gọi → test phủ → chạy; file bị ảnh hưởng chưa có test) | `scripts/impact.py [--base ref \| --files …] [--run]` | `review code` (có chạy test), `analyze impact` (không chạy) |
-| Bản đồ màn hình → API → hàm xử lý → bảng (đọc sẵn FastAPI, Vue 3; stack khác: `stack.commands.system_map` của dự án), chỗ frontend và backend lệch nhau | `scripts/system_map.py [thư mục source]` | `analyze overview` |
-| Phát hiện review có thật không (lệnh repro fail khi lỗi còn, pass khi đã sửa) | `scripts/repro.py <báo cáo review> [--expect pass]` | `review code`, sau mỗi vòng sửa |
-
-**Review code — phát hiện phải tái hiện được, ảnh hưởng phải được chạy.** `review code` chạy `impact.py` trên diff: test của mọi nơi gọi symbol đã đổi được chạy thật; file bị ảnh hưởng mà chưa có test nào được giao reviewer đọc kỹ. Mỗi phát hiện `critical` / `major` phải kèm **repro** — lệnh (hoặc test reviewer viết trong báo cáo) fail khi lỗi còn. `repro.py` chạy chúng: không fail → phát hiện hạ thành câu hỏi, không chặn gate. Sau khi sửa, repro thành test hồi quy và phải pass. Tắt: `review.require_repro: false`. Thêm reviewer "phá diff" (tốn token hơn): `review.adversarial.enabled: true`, `models: [opus, sonnet]`.
-
-**Thêm rule cho dự án** — `.sdlc/packs/<pack>.md`:
-```markdown
-# python
-extends: plugin:python
-
-## Rule tĩnh (+)
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| PRJ-NO-PRINT | *.py | `print\(` | major | dùng logger |
-```
-Mức `critical` / `major` chặn health check; `minor` chỉ báo. Vi phạm có lý do chính đáng → comment `sdlc-allow: <ID> <lý do>` tại dòng đó (reviewer xem lý do). Bài học lặp lại (`memory lessons`, lỗi test cùng loại) → Claude đề xuất thành rule trước, chỉ ghi `patterns.md` khi không viết được thành rule.
 
 ## A6. Vai trò
 
@@ -313,41 +230,10 @@ Mức `critical` / `major` chặn health check; `minor` chỉ báo. Vi phạm c�
 1. Cài plugin (xem [README.md](README.md)); nên bật ở **phạm vi project** để dự án khác không tốn context.
 2. Mở Claude Code trong repo dự án, chạy `/sdlc-builder:init`. Claude hỏi:
    - Methodology (waterfall / hybrid / ...), loại dự án (greenfield / feature / maintenance / migration).
-   - Stack (repo có code → tự phát hiện; chưa có → hỏi stack dự kiến), công cụ thiết kế (Figma / Penpot?).
-   - Có tự commit không, ai duyệt gate, chiến lược test (`pyramid` / `trophy` — xem A5b). Mutation, fuzzing không hỏi: mặc định tắt, tự bật trong `.sdlc/config.yaml`.
+   - Stack (repo có code → tự phát hiện; chưa có → hỏi stack dự kiến), công cụ thiết kế (Figma?).
+   - Có tự commit không, ai duyệt gate.
 3. Kiểm tra các file được tạo: `.sdlc/profile.yaml` (dự án là gì), `.sdlc/config.yaml` (plugin làm việc thế nào), `.sdlc/state.yaml` (đang ở đâu). Commit `.claude/settings.json`, `.gitattributes` để cả team dùng chung. Trạng thái chung (`state.yaml`, `history.log`, `locks.json`, `memory/`) được commit; `.sdlc/state/` là của riêng từng người (increment đang làm, nhật ký chạy command) và không commit.
 4. Xem quy trình: `/sdlc-builder:status flow`.
-
-## B1b. Viết yêu cầu cho Claude — 5 phần
-
-Một yêu cầu tốt (tham số command, câu trả lời khi Claude hỏi, mô tả task, mô tả BUG) có tối đa 5 phần, mỗi phần một câu:
-
-| Phần | Ví dụ |
-|---|---|
-| **Mục tiêu** — điều sai, hoặc điều muốn có | "export CSV mất dòng cuối từ bản deploy hôm qua" |
-| **Điều kiện xong** — pass / fail được | "file 60k dòng xuất đủ 60k dòng" — không phải "chạy tốt hơn", "làm trong 1 giờ" |
-| **Bằng chứng muốn thấy** | "số dòng trước / sau", "output test", "p95 trước / sau" |
-| **Điều đã biết** | job id, log, bước tái hiện, link, BUG-xxx |
-| **Ràng buộc thật** | "tái hiện trước rồi mới sửa", "không đổi schema", "chưa sửa code, chỉ phân tích" |
-
-Bỏ hai thứ: **cách làm** (để Claude tìm, có khi ra cách tốt hơn) và **giả thuyết nguyên nhân của bạn** lúc đầu (nó kéo việc tìm kiếm về đúng chỗ bạn chỉ). Đưa giả thuyết sau khi Claude đã nhắc lại vấn đề, hoặc ghi rõ "giả thuyết".
-
-Ví dụ:
-```
-/sdlc-builder:implement TASK-TUANHA-012
-  (task bugfix) mục tiêu: người dùng nhận 2 thông báo sau khi retry · xong khi: retry 3 lần → đúng 1 thông báo,
-  test tái hiện fail trên code cũ, pass sau khi sửa · đã biết: BUG-TUANHA-004, log job 4812 · ràng buộc: không đổi bảng notifications
-```
-
-Khi chia task (`implement breakdown`), Claude ghi đủ 5 phần vào từng task (`goal`, `done_check`, `evidence`, `known`, `constraints`) và loại task:
-
-| Loại | Cách làm | Bằng chứng máy kiểm trước khi task `done` |
-|---|---|---|
-| `feature` | Luồng chung | lệnh / test chứng minh điều kiện xong, kết quả pass |
-| `bugfix` | Test tái hiện **fail trên code cũ** → nguyên nhân gốc (file:dòng) → sửa ở gốc | repro, fail trước, pass sau, root cause |
-| `perf` | Đo baseline ≥ 3 lần → mỗi lần một thay đổi → đo lại; giữ khi tốt hơn vượt nhiễu | baseline, sau, mục tiêu (số), số lần đo; sau phải tốt hơn và đạt mục tiêu |
-
-Claude tự chọn khi không hỏi bạn (phương án, thứ tự task, áp dụng ý kiến advisor…) được ghi vào nhật ký quyết định: xem bằng `/sdlc-builder:status decisions`.
 
 ## B2. Bảng tra command
 
@@ -356,17 +242,16 @@ Claude tự chọn khi không hỏi bạn (phương án, thứ tự task, áp d�
 | `/sdlc-builder:init` | Khởi tạo dự án | `waterfall` · `hybrid` · `v-model` · `agile` |
 | `/sdlc-builder:plan` | Yêu cầu, kế hoạch, câu hỏi | `<file yêu cầu>` · `increments` (hybrid) |
 | (hybrid) | Pha theo increment nhận thêm `INC-xx` hoặc `SCR-xxx` / `REQ-xxx` | ví dụ `design screen INC-03` · `design detail SCR-002` · `qa unit INC-01` · `review increment INC-01` |
-| `/sdlc-builder:design` | Thiết kế; `detail` có bước kiểm mô hình TLA+ khi DD phức tạp; `model-sync` khi code đã đổi so với mô hình | `basic` · `screen` (hybrid) · `detail` · `model-sync` · `ui spec` · `ui import <SCR-xxx \| url>` (Figma, Penpot) · `ui mockup SCR-xxx` (vẽ wireframe vào Penpot) · `ui tokens` · `ui check SCR-xxx` |
-| `/sdlc-builder:qa` | Thiết kế test (kỹ thuật example / property / snapshot / model / fuzz) | `system` · `unit` · `integration` · `acceptance` · `<mức> mutants` (bổ sung case cho mutant sống) |
+| `/sdlc-builder:design` | Thiết kế | `basic` · `screen` (hybrid) · `detail` · `ui spec` · `ui from-figma <url>` · `ui tokens` · `ui check SCR-xxx` |
+| `/sdlc-builder:qa` | Thiết kế test | `system` · `unit` · `integration` · `acceptance` |
 | `/sdlc-builder:implement` | Code theo task; định nghĩa code convention, mô tả cây source (chỉ chạy khi gọi đúng tham số) | `breakdown` · `next` · `all` · `TASK-xxx` · `conventions [update]` · `source-tree [update] [<thư mục>]` |
-| `/sdlc-builder:test` | Chạy test, điền kết quả; mutation / fuzz khi bật trong config | `unit` · `integration` · `system` · `acceptance` |
+| `/sdlc-builder:test` | Chạy test, điền kết quả | `unit` · `integration` · `system` · `acceptance` |
 | `/sdlc-builder:review` | Review + gate | `plan` · `design` (hybrid: `design screen INC-xx` / `design detail INC-xx`) · `qa` · `code` · `test` · `increment` · `release` · `<file>` · `<ID>` |
 | `/sdlc-builder:release` | Release note, triển khai, rollback; bản UAT trung gian (release note); chốt version → archive + chu kỳ mới (đổi loại dự án được) | `<phiên bản>` · `uat [phiên bản]` · `close <phiên bản>` |
 | `/sdlc-builder:status` | Tiến độ, cảnh báo, bước tiếp | `ngắn` · `đầy đủ` · `flow` · `flow <pha>` · `flow <command>` (các bước bên trong command) |
 | `/sdlc-builder:memory` | Quyết định, bài học | `search <từ khóa>` · `record` · `lessons` · `migrate` |
 | `/sdlc-builder:trace` | Ma trận truy vết | `check` · `update` · `rebuild` · `<ID>` |
-| `/sdlc-builder:adopt` | Đưa hệ thống đang chạy vào quy trình (một lần, sau `init`; làm theo module, chạy lại để làm tiếp) | `source-tree` · `map` · `inventory` · `reconcile` · `gap-plan` · `docs` · `tests` · `baseline` · `<module>` |
-| `/sdlc-builder:analyze` | Phân tích codebase có sẵn | `overview [<module>]` · `source-tree [update] [<thư mục>]` · `impact <REQ/BUG/CR>` |
+| `/sdlc-builder:analyze` | Phân tích codebase có sẵn | `overview [<module>]` · `impact <REQ/BUG/CR>` |
 | `/sdlc-builder:migrate-plan` | Kế hoạch migration | `inventory` · `mapping` · `strategy` · `verify` · `cutover` |
 | `/sdlc-builder:export` | Xuất Markdown → `.xlsx` hoặc slide (HTML / `.pptx`) | `<file.md \| thư mục>` · `--slides [html\|pptx]` · `--template` · `--out` |
 | `/sdlc-builder:pm` | Quản lý dự án (PM) | `schedule` · `issue` · `risk [review]` · `qa [pick\|send\|answer]` · `defect` · `report` |
@@ -442,30 +327,6 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 > /sdlc-builder:plan                   ← sprint 2: chọn story tiếp từ backlog
 ```
 
-## B3e. Phiên mẫu — DD phức tạp có mô hình TLA+, rồi test
-
-```
-> /sdlc-builder:design detail DD-005
-  Claude: Mô hình TLA+ đề xuất:
-            ✅ DD-005 Duyệt đặt phòng — 2 người cùng gửi, duyệt / từ chối / huỷ đan xen
-            ⏭ DD-004, DD-006 — CRUD / tra cứu
-          Đồng ý?
-> Đồng ý
-  Claude: DD-005 → mục 8: INV-001 "một phòng không có hai lượt
-          approved cùng khung giờ"; mô hình models/booking.tla (2 người, 1 phòng, 1 khung)
-  Claude: model-check (statechart) — ❌ NoDoubleBooking vỡ, 4 bước:
-          gửi đặt (A) → gửi đặt (B) → duyệt A → duyệt B
-          → designer: kiểm trùng chỉ ở bước gửi; sửa DD-005 kiểm trùng lại trong transaction khi duyệt, ghi CE-1
-  Claude: model-check lại — ✅ mọi luật đúng, 3 trạng thái phải đạt đều đạt
-  ...review design → duyệt
-> /sdlc-builder:qa integration
-  Claude: IT-007 (model, Refer DD-005 INV-001 CE-1) chạy lại 4 bước trên API thật;
-          UT-031 (property, stateful) — chuỗi thao tác ngẫu nhiên, sau mỗi bước kiểm INV-001
-> /sdlc-builder:implement next
-> /sdlc-builder:test integration
-  Claude: 24 OK · 0 NG — mutation (đã bật): score 78 %, 6 mutant sống → /sdlc-builder:qa integration mutants
-```
-
 ## B4. Câu hỏi thường gặp
 
 | Tình huống | Làm gì |
@@ -475,10 +336,6 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 | Gate bị chặn vì câu hỏi `open` | Trả lời, hoặc chuyển `deferred` kèm người chịu trách nhiệm + hạn |
 | Muốn bỏ qua một pha (sửa lỗi nhỏ) | Chỉ pha trong `skippable` của loại dự án (ví dụ design với maintenance); hoặc yêu cầu rõ → ghi `gate_override` |
 | Không biết đang ở đâu | `/sdlc-builder:status` hoặc `status flow` |
-| Muốn xem Claude đã tự quyết những gì khi bạn không trả lời | `/sdlc-builder:status decisions` |
-| Gate báo `formal-drift` (code mô hình TLA+ bao phủ đã đổi) | `/sdlc-builder:design model-sync`: không đổi hành vi → xác nhận; đổi có chủ đích → CR + sửa mô hình; code trái mô hình → BUG. Ở pha release, lệch là chặn |
-| Phát hiện review bị hạ thành câu hỏi "repro không fail" | Repro không chứng minh được lỗi: tự kiểm tra; nếu đúng là lỗi, đưa cách tái hiện cho Claude → review lại |
-| Task bị trả lại vì thiếu bằng chứng (`task-evidence`) | Task `bugfix` cần test tái hiện fail trước / pass sau + nguyên nhân gốc; `perf` cần số đo baseline / sau / mục tiêu — Claude không được tự điền |
 | Implement bị kẹt | Unit test fail 3 lần → Claude hỏi advisor → giao lại; vẫn kẹt → hỏi bạn (log ở `.sdlc/state/health-last.json`) |
 | Claude báo "tài liệu đã duyệt, cần tạo CR" | Hook khóa baseline đang chặn — đúng quy trình: nói nội dung cần đổi để Claude tạo CR |
 | Hybrid: muốn làm DD / code một màn hình khi màn hình khác chưa xong BD | Được — gate tính riêng từng increment. Nên chia mỗi increment một màn hình (`plan increments`) |
@@ -488,20 +345,6 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 | Dự án cần lệnh / checklist khác pack của plugin, hoặc framework chưa có pack | Tạo `.sdlc/packs/<tên>.md` — ưu tiên hơn pack plugin; `extends: plugin:<tên>` để chỉ ghi đè vài mục, `## <mục> (+)` để nối thêm. Xem `skills/sdlc-core/packs/README.md` |
 | Muốn Claude dùng skill coding đã cài (Vue, Django...) | Ghi `skills: <tên skill>` ở đầu pack dự án; implementer / reviewer / qa gọi skill trước khi làm (`config.packs.use_skills`) |
 | Muốn dev / Claude đặt file đúng chỗ | `/sdlc-builder:implement source-tree` → `docs/dev/source-tree.md`; implementer đọc file này khi tạo file mới |
-| Hook implement báo "chưa có unit test" cho controller / repository đã có integration test | Ghi `covers: <file \| thư mục/ \| glob>` ở đầu file IT. Muốn chuyển cả dự án sang ưu tiên IT → `test.strategy: trophy` |
-| Muốn biết bộ test có bắt được lỗi không | Bật `test.mutation.enabled` (cần tool trong pack: mutmut / Stryker / PIT). Mutant sống → `/sdlc-builder:qa <mức> mutants` |
-| Muốn fuzz parser / API public | Bật `test.fuzz.enabled`; qa đánh Kỹ thuật `fuzz` cho case đó |
-| Không muốn bị hỏi DD nào cần TLA+ mỗi lần `design detail` | `formal.tla.confirm: false` — designer tự quyết (vẫn ghi lý do trong DD, reviewer vẫn kiểm) |
-| Đã duyệt DD không mô hình, sau thấy cần | DD đã khóa → CR, rồi `design detail` lại cho module đó |
-| Bước model-check báo "không tìm thấy runner TLA+" | Cài pstack + `mise` (statechart), hoặc tải `tla2tools.jar` và đặt `formal.tla.tla2tools`. Không muốn mô hình hoá → `formal.tla.enabled: false` |
-| TLC báo vỡ luật nhưng bạn thấy luật không còn đúng với nghiệp vụ | Không nới luật trong mô hình — xác nhận với khách hàng (câu hỏi Q), đổi yêu cầu / DD qua CR rồi mới đổi INV |
-| `unreachable` trong kết quả model-check | Mô hình không bao giờ tới trạng thái đó → luật pass vô nghĩa; sửa mô hình (thường do điều kiện action quá chặt) |
-| Sơ đồ trạng thái khó đọc (nhãn là giá trị TLA+) | Thêm `models/<module>.view.ts` (`state`, `step`, `title`) — xem `examples/tla/booking/booking.view.ts` |
-| Muốn biết pha hiện tại đã đủ điều kiện gate chưa (không tốn token) | `python3 <plugin>/scripts/gate_check.py [pha] [--increment INC-xx]` — ❌ máy phát hiện, ⚠️ cảnh báo, 👤 tiêu chí reviewer đánh giá. `/sdlc-builder:review` tự chạy nó trước reviewer |
-| Hook implement báo vi phạm rule (`rules`) mà code đúng có chủ đích | Thêm `sdlc-allow: <ID> <lý do>` tại dòng đó; rule sai với dự án → ghi đè mục Rule tĩnh trong pack dự án (không có `(+)` = thay hẳn) |
-| Công cụ rule chưa cài (ruff, eslint, vulture, knip) | `rules.py` báo "bỏ qua — công cụ chưa cài", không chặn; cài vào dev dependency để rule có hiệu lực |
-| Muốn tắt rule tĩnh trong hook | `health_check.code` bỏ `rules` |
-| Ma trận truy vết lệch / sau khi merge nhánh | `python3 <plugin>/scripts/trace_check.py rebuild` xem diff → `--write`; `check` xem khoảng trống; `chain <ID>` xem ảnh hưởng |
 | Khách hàng cần Excel | `/sdlc-builder:export <file.md>` → `.xlsx`. Màn hình / sơ đồ được vẽ lại bằng ô Excel, hoặc `office.drawing: handoff` để Claude in Excel vẽ. Template Excel của dự án: đặt vào `office.template_dir` (mặc định `.sdlc/templates/`, vd `design/screen-design.xlsx` + `.map.json`), xem `skills/export/map-format.md`. Sửa `.md` rồi xuất lại, không sửa tay file Excel |
 
 ## B5. Nơi tìm tài liệu
@@ -518,7 +361,5 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 | Câu hỏi, CR, ADR, biên bản họp | `docs/questions/`, `docs/change-requests/`, `docs/adr/`, `docs/meeting-notes/` |
 | Test plan, test case, báo cáo, bug | `test-design/` |
 | **Kết quả Unit test của bạn** | `test-design/test-results/<tên bạn>/` — mỗi người một thư mục, không sửa test spec chung |
-| Mô hình TLA+ của DD, kết quả kiểm | `docs/03-detail-design/models/` (`*.tla`, `*.cfg`, `*.result.json`, `*.report.md`, `*.chart.mmd`) |
-| Báo cáo mutation | `test-design/test-reports/mutation-<mức>-<ngày>.md` |
 | Code convention, mô tả cây source | `docs/dev/code-conventions.md`, `docs/dev/source-tree.md` |
 | Trạng thái, cấu hình, review, memory | `.sdlc/` |

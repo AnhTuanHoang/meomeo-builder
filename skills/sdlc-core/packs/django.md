@@ -14,7 +14,6 @@ Dependency `django`, có `manage.py`. `djangorestframework` → `api: drf`; `dja
 | test | `pytest` (có `pytest-django`) hoặc `python manage.py test` |
 | test_changed | `pytest {test_files}` |
 | lint | `ruff check . && python manage.py makemigrations --check --dry-run` |
-| scip_index | `npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip` — tùy chọn, chạy trong venv dự án (cần `pip` và Node) · không thấy truy cập động (`objects`, signal, tên view dạng chuỗi) |
 
 `makemigrations --check` trong lint: model đổi mà quên migration → fail.
 
@@ -49,25 +48,12 @@ templates/<app>/ · static/<app>/
 
 ## Checklist review
 
-Chỉ những gì rule máy không bắt được (migration thiếu đã có `makemigrations --check` trong lint):
-
-- Migration sửa lại file đã merge — critical.
+- Thiếu migration hoặc migration sửa lại file đã merge — critical.
 - View không kiểm tra quyền / object-level permission (người A xem dữ liệu người B) — critical.
+- `raw()` / `extra()` / `cursor.execute` ghép chuỗi — critical.
 - N+1 query trong vòng lặp / serializer lồng nhau — major.
+- `DEBUG=True`, `ALLOWED_HOSTS=["*"]`, `CSRF_EXEMPT` không lý do — major.
 - Signal dùng cho nghiệp vụ chính (khó lần theo) — minor, đề xuất gọi service trực tiếp.
-
-## Rule tĩnh (+)
-
-- tool `*.py`: `ruff check --no-fix --select DJ001,DJ008,DJ012,S308,S610,S611 {files}`
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| DJ-DEBUG | *settings*.py | `^DEBUG\s*=\s*True` | major | `DEBUG=True` — đọc từ env |
-| DJ-HOSTS | *settings*.py | `^ALLOWED_HOSTS\s*=\s*\[\s*["']\*["']` | major | `ALLOWED_HOSTS=["*"]` |
-| DJ-CSRF | *.py | `@csrf_exempt` | major | `csrf_exempt` cần lý do (`sdlc-allow: DJ-CSRF ...`) |
-| DJ-RAW-SQL | *.py | `\.(raw\|execute)\(\s*f["']` | critical | SQL ghép f-string — dùng tham số |
-
-Mã ruff: DJ001 `null=True` trên field chuỗi · DJ008 model thiếu `__str__` · DJ012 thứ tự thành phần model · S308 `mark_safe` · S610 `extra()` · S611 `RawSQL`.
 
 ## Test
 

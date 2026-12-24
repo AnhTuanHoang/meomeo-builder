@@ -7,7 +7,7 @@ argument-hint: "[đường dẫn file | link ticket | mô tả yêu cầu]"
 
 # /sdlc-builder:plan
 
-**Thứ tự bước: `.sdlc/flows/plan.yaml` của dự án nếu có (ghép với flow plugin khi có `extends`), không thì `${CLAUDE_PLUGIN_ROOT}/flows/plan.yaml`** — đọc flow và thực hiện lần lượt từng bước (quy tắc: `${CLAUDE_PLUGIN_ROOT}/flows/README.md`). Các mục dưới đây là chi tiết của từng bước (`self#...` trong flow).
+**Thứ tự bước: `${CLAUDE_PLUGIN_ROOT}/flows/plan.yaml`** — đọc flow và thực hiện lần lượt từng bước (quy tắc: `${CLAUDE_PLUGIN_ROOT}/flows/README.md`). Các mục dưới đây là chi tiết của từng bước (`self#...` trong flow).
 
 Áp dụng thủ tục mở đầu / kết thúc của [`sdlc-core`](../sdlc-core/SKILL.md). Pha: `plan`.
 

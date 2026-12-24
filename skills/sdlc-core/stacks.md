@@ -19,21 +19,6 @@ Framework có pack riêng (Django, FastAPI, Odoo, Spring Boot, Vue 3 + TS...) �
 Package manager Node: `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, `bun.lockb` → `bun`; thay `npm` tương ứng.
 Python: dùng `poetry run` / `uv run` nếu có `poetry.lock` / `uv.lock`.
 
-## Index SCIP (`scip_index`, tùy chọn)
-
-Nơi gọi chính xác như Find Usages của IDE cho `scripts/impact.py` (xem [codebase-analysis](codebase-analysis.md)). Lệnh phải ghi `.sdlc/index/index.scip`; `code_index.py build` chạy nó. Cả bảng đã chạy thử (12/2026). Pack có dòng `scip_index` riêng → theo pack.
-
-| Stack | scip_index | Cài / yêu cầu |
-|---|---|---|
-| Python | `npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip` | Node; chạy trong venv dự án (cần `pip`). Repo chưa có commit → thêm `--project-name x --project-version 0` |
-| TypeScript, React (TSX), Vue | `npx -y @sourcegraph/scip-typescript index --output .sdlc/index/index.scip` | Node + `tsconfig.json`. Monorepo: `--pnpm-workspaces` / `--yarn-workspaces`. `.vue` không được index → grep |
-| JavaScript, React (JSX) | như trên + `--infer-tsconfig` | không cần `tsconfig.json` |
-| Java / Kotlin / Scala | `cs launch com.sourcegraph:scip-java_2.13:latest.stable -- index --output .sdlc/index/index.scip` | [coursier](https://get-coursier.io), JDK có `javac` (`cs java-home --jvm temurin:21`), `mvn` / `gradle` trên PATH |
-| Go | `go run github.com/scip-code/scip-go/cmd/scip-go@latest --output .sdlc/index/index.scip` | Go; module đã chuyển từ `sourcegraph/scip-go` sang `scip-code/scip-go` |
-| .NET (C#, VB) | `scip-dotnet index --output .sdlc/index/index.scip` | .NET SDK; cài: `dotnet tool install --global scip-dotnet` |
-
-Nên ghim phiên bản (`@sourcegraph/scip-python@<ver>`, `scip-go@<ver>`, `scip-java_2.13:<ver>`) thay vì `latest` để kết quả lặp lại được.
-
 ## Lệnh giới hạn theo file đã sửa (`test_changed`, `lint_changed`)
 
 Hook health check (khi `implementer` kết thúc) chỉ chạy test / lint liên quan tới file agent đã sửa. Placeholder: `{files}` file code đã sửa · `{test_files}` file test liên quan · `{packages}` (Go) · `{test_classes}` / `{test_classes_csv}` · `{gradle_tests}` · `{dotnet_filter}` (chi tiết: `scripts/test_scope.py`). Test liên quan tìm theo quy ước tên: `test_foo.py` / `foo_test.py`, `foo.test.ts` / `foo.spec.ts`, `FooTest.java`, `FooTests.cs`, `foo_test.go`, `foo_spec.rb`, `FooTest.php`.

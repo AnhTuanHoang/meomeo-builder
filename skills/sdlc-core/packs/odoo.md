@@ -14,7 +14,6 @@ Thư mục có `__manifest__.py` (addon), `odoo-bin`, hoặc dependency `odoo`. 
 | test_changed | `odoo-bin -c <odoo_conf> -d <odoo_test_db> -u {odoo_addons} --test-tags {odoo_test_tags} --stop-after-init` |
 | lint | `pylint --load-plugins=pylint_odoo --disable=all --enable=odoolint <addon>` (nếu đã cài `pylint-odoo`) + `ruff check` |
 | lint_changed | `ruff check {files}` |
-| scip_index | để trống — ORM động (`env['x.y']`, `_inherit`, gọi theo tên chuỗi) SCIP không phân giải được; impact dùng grep |
 
 Lệnh test cần DB test riêng (không bao giờ dùng DB thật / production). Chưa có DB test → để trống `test` và ghi `# chưa xác minh`.
 
@@ -59,27 +58,14 @@ Lệnh test cần DB test riêng (không bao giờ dùng DB thật / production)
 
 ## Checklist review
 
-Chỉ những gì rule máy không bắt được:
-
 - Override không gọi `super()` / không trả kết quả `super()` — critical.
-- `sudo()` có ghi lý do nhưng lý do không thuyết phục (controller public) — critical.
-- SQL thô bỏ qua ORM mà không `flush` / `invalidate` — major.
+- `sudo()` không có lý do ghi chú, nhất là trong controller public — critical.
+- `self.env.cr.execute` ghép chuỗi — critical; SQL thô bỏ qua ORM mà không `flush` / `invalidate` — major.
 - Model mới thiếu access rule; XML không khai báo trong manifest — major.
 - `search` / `browse` / `write` trong vòng lặp trên recordset lớn — major (dùng thao tác theo lô, `read_group`, `mapped`, `filtered`).
-- `xpath` theo vị trí (index) — major.
+- `xpath` theo vị trí, sửa view core bằng `position="replace"` không cần thiết — major (vỡ khi addon khác cùng kế thừa).
 - API sai version (xem Pitfall) — major.
 - `noupdate` sai cho dữ liệu người dùng được sửa — minor/major.
-
-## Rule tĩnh (+)
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| OD-SUDO | *.py | `\.sudo\(\)` | major | `sudo()` phải ghi lý do: `# sdlc-allow: OD-SUDO <lý do>` |
-| OD-SQL | *.py | `cr\.execute\(\s*(f["']\|["'][^"'\n]*["']\s*(%\|\+\|\.format))` | critical | SQL ghép chuỗi — dùng tham số `execute(sql, params)` |
-| OD-XPATH-REPLACE | *.xml | `position=["']replace["']` | major | `position="replace"` vỡ khi addon khác cùng kế thừa |
-| OD-API-MULTI | *.py | `@api\.(multi\|one)\b` | major | `@api.multi` / `@api.one` đã bỏ từ 13 |
-
-Lint `pylint-odoo` (mục Lệnh) bắt thêm phần còn lại của `odoolint`.
 
 ## Test
 
@@ -98,8 +84,3 @@ Lint `pylint-odoo` (mục Lệnh) bắt thêm phần còn lại của `odoolint`
 | ≥ 18 | View `<list>` thay `<tree>`; `name_get` bỏ → dùng `_compute_display_name` (từ 17) |
 
 Khác: `onchange` không chạy khi tạo bản ghi bằng code / import → ràng buộc nghiệp vụ đặt ở `constrains` hoặc `create` / `write`; `env.context` bất biến → `with_context()`; ngày giờ lưu UTC, hiển thị theo tz người dùng.
-
-## Kỹ thuật test (+)
-
-- Mutation trên Odoo rất chậm (mỗi mutant khởi động lại `odoo-bin`) → `paths_to_mutate` chỉ gồm module logic thuần (không model / view), runner là lệnh `test_changed`; scope `changed` bắt buộc.
-- Property / fuzz: áp cho hàm tính toán, parser import thuần Python; với ORM dùng `TransactionCase` + `hypothesis` (`deadline=None`, `max_examples` nhỏ).

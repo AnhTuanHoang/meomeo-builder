@@ -1,14 +1,14 @@
 {
   "extraKnownMarketplaces": {
-    "meomeo-builder": {
+    "sojitz-ti-sdlc": {
       "source": {
-        "source": "github",
-        "repo": "AnhTuanHoang/meomeo-builder"
+        "source": "git",
+        "url": "https://gitlab.sojitz-ti.vn/tuanha/sdlc-framework-builder.git"
       }
     }
   },
   "enabledPlugins": {
-    "sdlc-builder@meomeo-builder": true
+    "sdlc-builder@sojitz-ti-sdlc": true
   },
   "permissions": {
     "allow": [

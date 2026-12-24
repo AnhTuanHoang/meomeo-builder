@@ -82,13 +82,6 @@ steps:
     writes: ["{{profile.paths.test_design}}/test-results/{{tester}}/UT-<tính năng>.md"]
     mode: required
 
-  - id: task-evidence
-    say: Bằng chứng theo loại task (feature check · bugfix repro fail→pass + root cause · perf baseline/after/target) — máy kiểm, thiếu → giao lại implementer
-    uses: [self#3b., script:gate_check.py, agent:implementer]
-    condition: "task có type"
-    loop: target_tasks
-    mode: required
-
   - id: review-task
     say: Review code từng task (DD, test case, check spec); lỗi chặn → implementer sửa → test lại → review lại
     uses: [self#4., agent:reviewer]
@@ -102,7 +95,7 @@ steps:
     mode: required
 
   - id: ui-check
-    say: Task giao diện → so code với đặc tả màn hình / bản thiết kế (Figma, Penpot)
+    say: Task giao diện → so code với đặc tả màn hình / Figma
     uses: ref:design/ui.md#check
     condition: "task có SCR-xxx"
     loop: target_tasks
@@ -114,17 +107,10 @@ steps:
     condition: "task_results có needs-design-change"
     mode: optional
 
-  - id: formal-record
-    say: Task liên kết DD có mô hình TLA+ → ghi file code vào phạm vi mô hình bao phủ (phát hiện lệch về sau)
-    uses: [self#6., script:formal_sync.py]
-    condition: "task done liên kết DD có models/<tên file DD>.tla"
-    loop: target_tasks
-    mode: optional
-
   - id: commit
     say: Commit theo git.* (message có TASK-xxx); không push lên nhánh bảo vệ
     uses: self#5.
-    condition: "config.git.auto_commit == true && (config.git.commit_on_review_pass != true || review task pass)"
+    condition: "config.git.auto_commit == true"
     mode: optional
 
   - id: close

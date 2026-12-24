@@ -16,7 +16,6 @@ extends: — · options: `ui_kit` (lấy từ `profile.ui.kit`), `state` (pinia 
 | lint | `npm run lint` (eslint + `eslint-plugin-vue`) && `npx vue-tsc --noEmit` |
 | lint_changed | `npx eslint {files}` |
 | format | `npx prettier --write .` — chỉ khi dự án đã có prettier |
-| scip_index | `npx -y @sourcegraph/scip-typescript index --output .sdlc/index/index.scip` — tùy chọn; **không đọc `.vue`** → `impact.py` tự grep nơi gọi trong `.vue` (kém chính xác hơn phần `.ts`) |
 
 `vue-tsc` bắt lỗi kiểu trong `.vue` mà `vite build` bỏ qua → luôn có trong build hoặc lint.
 
@@ -57,26 +56,14 @@ tests/ hoặc cạnh file: Xxx.spec.ts
 
 ## Checklist review
 
-Chỉ những gì rule máy (mục Rule tĩnh) không bắt được:
-
+- `v-html` với dữ liệu người dùng — critical (XSS).
+- Token / secret lưu trong code hoặc `VITE_*` (bị đóng gói ra client) — critical.
 - Phân quyền chỉ ẩn nút ở client mà API không kiểm tra — major (ghi cho phía backend).
-- Gán đè cả `reactive` (mất reactivity) — major.
+- Mất reactivity: destructure `props` / `reactive` (Vue < 3.5), gán đè cả `reactive` — major.
+- `v-for` thiếu `:key` ổn định, `v-if` cùng `v-for` trên một phần tử — major.
+- Mutate prop trực tiếp — major.
+- `any`, `// @ts-ignore` không lý do — minor/major.
 - Gọi API trong `watch` không huỷ request cũ → race condition hiển thị dữ liệu cũ — major.
-- `// @ts-expect-error` có lý do nhưng che lỗi kiểu thật — minor.
-
-## Rule tĩnh
-
-Máy kiểm bằng `scripts/rules.py` (hook health check khi implementer kết thúc, `review code`) — **reviewer không kiểm lại** các mục ở đây. Cú pháp: docstring của `scripts/rules.py`. Vi phạm có lý do chính đáng → comment `sdlc-allow: <ID> <lý do>` tại dòng đó.
-
-- tool `*.vue,*.ts`: `npx eslint --rule "vue/no-v-html: error" --rule "vue/no-mutating-props: error" --rule "vue/require-v-for-key: error" --rule "vue/no-use-v-if-with-v-for: error" --rule "vue/no-setup-props-reactivity-loss: error" --rule "@typescript-eslint/ban-ts-comment: error" --rule "@typescript-eslint/no-explicit-any: error" {files}`
-- boundary `*.vue,*.ts` khi `.dependency-cruiser.cjs`: `npx depcruise --config .dependency-cruiser.cjs {files}`
-- deadcode `*.vue,*.ts`: `npx knip --no-progress`
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| VUE-SECRET | *.ts,*.vue,.env* | `VITE_\w*(SECRET\|TOKEN\|PASSWORD\|PRIVATE)\w*` | critical | Biến `VITE_*` bị đóng gói ra client — không chứa secret |
-
-Rule eslint dùng plugin dự án đã cấu hình (`eslint-plugin-vue`, `typescript-eslint`); thiếu plugin → pack dự án ghi đè dòng tool. Import boundary: `.dependency-cruiser.cjs` (rule `forbidden` theo phân lớp trong `docs/dev/source-tree.md`) — tạo bằng `/sdlc-builder:implement conventions`.
 
 ## Test
 
@@ -84,18 +71,6 @@ Rule eslint dùng plugin dự án đã cấu hình (`eslint-plugin-vue`, `typesc
 - Pinia trong test: `createTestingPinia` (`@pinia/testing`).
 - Mock API ở lớp `src/api/` (hoặc MSW), không mock nội bộ component.
 - Tên `Xxx.spec.ts` / `Xxx.test.ts` (hook tìm test theo tên này). E2E (Playwright) chạy ở `/sdlc-builder:test`.
-
-## Kỹ thuật test
-
-`{files}` = phạm vi (`config.test.mutation.scope`); `{time_budget}` = `config.test.fuzz.time_budget`.
-
-| Kỹ thuật | Thư viện / lệnh |
-|---|---|
-| integration / E2E | Playwright (`e2e/`), chạy với backend thật hoặc MSW ở mức mạng; component + store + API layer thật trong Vitest (`mount` không `shallow`) |
-| property | `fast-check` (`fc.assert(fc.property(...))`); ví dụ fail → ghi `seed` / `examples` cố định |
-| snapshot | Vitest `toMatchSnapshot()` / `toMatchInlineSnapshot()` cho component render, formatter; cập nhật `vitest -u` **chỉ khi** thiết kế đổi. Ảnh UI: Playwright `toHaveScreenshot()` |
-| mutation | Stryker: `npx stryker run --mutate {files}` (`@stryker-mutator/vitest-runner`); báo cáo `reports/mutation/` |
-| fuzz | `fast-check` với bộ sinh chuỗi bất kỳ (`fc.string()`, `fc.fullUnicodeString()`) cho parser / validate phía client, `numRuns` theo thời gian |
 
 ## Pitfall
 

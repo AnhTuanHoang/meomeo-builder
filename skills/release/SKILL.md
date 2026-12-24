@@ -63,7 +63,6 @@ Release chính thức (§2) liệt kê các bản UAT đã phát hành (link) tr
 | `<paths.docs>/questions/*.md` (và `questions.md` cũ nếu có) | `answered`, `closed` | `open`, `deferred` | `<paths.docs>/archive/<phiên bản>/questions/<MÃ>.md` |
 | `.sdlc/memory/decisions.md`, `patterns.md` | mục `superseded` / `merged` (chạy `memory merge` trước) | mục `active` | `.sdlc/archive/<phiên bản>/decisions.md`, `patterns.md` |
 | `.sdlc/state.yaml` | task `done`, bug đã đóng, CR `done` / `rejected`, `phases`, `increments` | task / bug / CR còn mở | `.sdlc/archive/<phiên bản>/state.yaml` |
-| `.sdlc/history.log` | mọi dòng tới trước dòng `version close` của lần này (giữ nguyên, kể cả `approve-confirmed`) | dòng `version close` + dòng sau đó | `.sdlc/archive/<phiên bản>/history.log` |
 
 File giữ lại: thêm dòng dưới tiêu đề `Version trước: <link archive>. ID cuối đã cấp: <ID lớn nhất>` (thay dòng cũ nếu có) — ID tiếp theo tính cả số này, không cấp lại ID đã dời đi. `locks.json` giữ nguyên: tài liệu đã duyệt là baseline của chu kỳ sau, sửa phải qua CR.
 

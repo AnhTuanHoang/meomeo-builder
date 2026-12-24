@@ -7,33 +7,6 @@
 
 Mọi chỗ nhắc tới `exit_criteria` / `requires` của pha (review, status, `{{next}}`) đều dùng kết quả sau khi áp.
 
-## Methodology của dự án
-
-`methodologies/<methodology>.yaml` ở mọi skill / agent / flow = file **đã phân giải**. Thứ tự tìm: **dự án → plugin**: `.sdlc/methodologies/<methodology>.yaml` (commit cùng repo), không có → `methodologies/<methodology>.yaml` của plugin. File dự án trùng tên file plugin → thay file plugin.
-
-Methodology riêng **bắt buộc** khai `base: waterfall | hybrid | v-model | agile`:
-- Mọi chỗ rẽ nhánh theo **tên** methodology (layout thư mục ở `init`, nơi ghi tài liệu của agent, điều kiện `profile.methodology == hybrid` trong flow, cách chạy `qa` / `test` / `design`) dùng giá trị `base`.
-- `phases` có → thay toàn bộ pha của base; không có → dùng pha của base. `traceability`, `iterative` không khai → lấy của base.
-- `exit_criteria.<pha>` (`add` / `replace`, khóa là id / glob) như project-types — áp sau pha, trước project-types. Dùng để chỉnh vài tiêu chí mà không chép cả file.
-- `command` của pha: command của plugin (`plan`, `design basic|detail|screen`, `qa`, `implement`, `test <mức>`, `release`...) hoặc command của dự án (`.claude/skills/<tên>/SKILL.md`, tạo bằng `/sdlc-builder:add-command`; bước tiếp in `/<tên>` thay cho `/sdlc-builder:<tên>`). Đổi bước bên trong command → flow của dự án ([flows/README.md](../../flows/README.md#flow-của-dự-án--sửa-bước-thêm-command)). `id` pha tự đặt được, `requires` phải trỏ tới id có trong file. Kiểm tra: `python3 <plugin>/scripts/test_flows.py --project .`
-
-Ví dụ — waterfall bỏ thiết kế chi tiết, thêm tiêu chí bảo mật:
-```yaml
-# .sdlc/methodologies/waterfall-lite.yaml   — profile: methodology: waterfall-lite
-name: waterfall-lite
-base: waterfall
-phases:
-  - {id: plan, command: plan, outputs: [docs/01-requirements/]}
-  - {id: design-basic, command: design basic, requires: [plan], outputs: [docs/02-basic-design/]}
-  - {id: implement, command: implement, requires: [design-basic]}
-  - {id: test-system, command: test system, requires: [implement]}
-  - {id: release, command: release, requires: [test-system], outputs: [docs/05-release/]}
-exit_criteria:
-  design-basic:
-    add: ["Có threat model cho API công khai"]
-```
-Chỉ đổi tiêu chí, giữ pha → bỏ `phases`, chỉ khai `base` + `exit_criteria`.
-
 Một pha **qua gate** khi đủ các điều kiện sau (theo `config.gates`):
 
 | Điều kiện | Khi nào áp dụng | Kiểm tra |
@@ -41,14 +14,10 @@ Một pha **qua gate** khi đủ các điều kiện sau (theo `config.gates`):
 | Đầu ra bắt buộc tồn tại | luôn | `outputs` của pha trong `methodologies/<methodology>.yaml` |
 | Câu hỏi đã xử lý | luôn | `docs/questions/`: câu hỏi của pha này và pha trước không còn `open` ([questions.md](questions.md)) |
 | Tiêu chí hoàn thành | pha có `exit_criteria` | reviewer đánh giá **từng** tiêu chí: `đạt` / `không đạt` / `miễn` (miễn phải có lý do + người duyệt, ghi vào báo cáo review). Còn tiêu chí `không đạt` → gate fail |
-| Review pass | `gates.require_review: true` | `phases.<pha>.review.result == pass` (không có lỗi thuộc `review.block_on`; review code: chỉ tính phát hiện có repro `reproduced` / `n/a` — `scripts/repro.py`) |
+| Review pass | `gates.require_review: true` | `phases.<pha>.review.result == pass` (không có lỗi thuộc `review.block_on`) |
 | Test pass | `gates.require_test_pass: true`, pha implement/test | lệnh test pass; không còn test case `fail` chưa có BUG; không còn BUG `critical` mở |
-| Mô hình TLA+ | `config.formal.tla.enabled: true`, pha `design-detail` / `design` (agile), DD trong phạm vi có `models/*.tla` | mỗi mô hình có `<module>.result.json` với `ok: true` **và** `sha256` khớp `.tla` + `.cfg` + `.reach.cfg` hiện tại (sửa mô hình sau lần chạy → chạy lại); DD có xử lý phức tạp (mục 8) mà ghi "Không áp dụng" không lý do → không đạt; "Không áp dụng" do người dùng quyết (dòng Quyết định `user:<tên>`) → đạt |
-| Mutation score | `config.test.mutation.enabled: true` và `threshold > 0`, pha `test-unit` / `test-integration` / `test` | score trong báo cáo mutation mới nhất của mức ≥ `threshold`; không có báo cáo (bước bị bỏ vì test fail / tool thiếu) → không đạt |
 | Người duyệt | `gates.approval: human` | `phases.<pha>.approved` có người và ngày — hỏi người dùng xác nhận |
 | Truy vết đủ | methodology có `traceability: required` | [`traceability`](traceability.md) (check) không còn khoảng trống ở mức của pha |
-
-**Kiểm bằng máy**: `python3 scripts/gate_check.py [<pha>] [--increment INC-xx]` kiểm các điều kiện cơ học trong bảng trên (đầu ra, câu hỏi, truy vết, TLA+, test pass, mutation) cùng bằng chứng của task theo loại (implement) và mô hình TLA+ lệch so với code (`formal_sync.py`: implement / test cảnh báo, release chặn) và in `exit_criteria` thành dòng 👤 cho reviewer — `/sdlc-builder:review` chạy nó trước reviewer ([review](../review/SKILL.md)). Điều kiện nào script quyết được thì **script là nguồn sự thật**, reviewer không đánh giá lại. Truy vết đủ: `scripts/trace_check.py` (methodology `traceability: required` → khoảng trống là `fail`, còn lại `warn`).
 
 Qua gate → `status: approved` (ghi `gate pass` / `approve` vào `.sdlc/history.log`; fail → `gate fail`), đầu ra của pha thêm vào `locked` trong `.sdlc/locks.json` (định dạng: [state.md](state.md)), `current_phase` chuyển sang pha kế tiếp.
 

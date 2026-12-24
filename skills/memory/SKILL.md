@@ -73,9 +73,7 @@ Kiểm tra bộ nhớ có còn khớp với thực tế:
 - Mục trong `CLAUDE.md` trùng nội dung memory → đề xuất thay bằng link.
 
 ### lessons — lưu bài học kinh nghiệm
-Thường gọi sau khi xong một pha, release, hay sửa một lỗi khó. Hỏi (hoặc rút ra từ trao đổi): vấn đề gì, nguyên nhân, cách giải quyết, lần sau làm gì.
-
-**Rule máy trước**: bài học / quy tắc viết được thành mẫu code (regex trên một file, hoặc mã rule có sẵn của ruff / eslint / semgrep) → đề xuất thêm dòng vào `## Rule tĩnh (+)` của pack dự án `.sdlc/packs/<pack>.md` (`extends: plugin:<pack>`; cú pháp: `scripts/rules.py`), kèm một mẫu sai và một mẫu đúng, chạy `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/rules.py <file mẫu>` cho thấy bắt đúng — người dùng đồng ý mới ghi. Chỉ khi không viết được thành rule mới ghi `patterns.md` (agent đọc). Ghi `patterns.md` theo thao tác record (pitfall đã thành rule: ghi một dòng trỏ tới ID rule).
+Thường gọi sau khi xong một pha, release, hay sửa một lỗi khó. Hỏi (hoặc rút ra từ trao đổi): vấn đề gì, nguyên nhân, cách giải quyết, lần sau làm gì → ghi vào `patterns.md` theo thao tác record.
 
 ## Kết quả
 Báo ngắn: mục đã thêm/sửa/gộp (ID), file đã ghi, điểm cần người dùng quyết định.

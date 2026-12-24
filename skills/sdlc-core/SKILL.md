@@ -38,7 +38,7 @@ Thiếu `.sdlc/profile.yaml` → dừng, đề nghị chạy `/sdlc-builder:init
 
 ## Pha & gate
 
-Định nghĩa pha của từng methodology: `../../methodologies/<methodology>.yaml` — hoặc `.sdlc/methodologies/<methodology>.yaml` của dự án nếu có (methodology riêng, `base:` quyết định nhánh theo tên — [gates.md](gates.md#methodology-của-dự-án)), áp thêm `../../project-types/<project_type>.yaml` nếu có (đường dẫn tính từ thư mục skill này; cách áp: [gates.md](gates.md)). Luật gate: [gates.md](gates.md). Bước bên trong command: flow `.sdlc/flows/<command>.yaml` của dự án → `../../flows/<command>.yaml`, quy tắc chạy và ghép: [`../../flows/README.md`](../../flows/README.md) — command của dự án (`.claude/skills/<tên>/`) cũng theo quy tắc này.
+Định nghĩa pha của từng methodology: `../../methodologies/<methodology>.yaml`, áp thêm `../../project-types/<project_type>.yaml` nếu có (đường dẫn tính từ thư mục skill này; cách áp: [gates.md](gates.md)). Luật gate: [gates.md](gates.md).
 
 ## Ngôn ngữ
 
@@ -51,23 +51,15 @@ Mọi câu hỏi (AskUserQuestion: question, label, description), mô tả, báo
 3. **Tra memory**: tìm trong `decisions.md`, `patterns.md`, `docs/adr/` các mục `active` liên quan tới phạm vi đang làm (theo từ khóa, ID REQ/BD/SCR). Đưa các mục này vào prompt khi giao việc cho agent.
 4. Tài liệu cần sửa đã là **baseline** (có trong `.sdlc/locks.json` → `locked`) và `safety.lock_approved_docs: true` → không sửa trực tiếp (hook sẽ chặn); tạo change request (template `common/change-request.md`, mục `change_requests` trong state, ID `ids.change_request`), hỏi người dùng duyệt CR. CR được duyệt → thêm các file trong phạm vi CR vào `unlocked` của locks.json.
 
-5. **Nhắc lại** trong 1–2 câu trước khi làm: mục tiêu của lần chạy, điều kiện xong (pass / fail được) và ràng buộc người dùng nêu. Thiếu điều kiện xong cho việc không có tiêu chí sẵn (gate, `done_check` của task) → tự đề xuất một điều kiện kiểm được, ghi rõ là đề xuất.
-
-## Nhật ký quyết định
-
-Mỗi lựa chọn command / phiên chính tự đưa ra **không hỏi người dùng** — chọn phương án khi có nhiều cách, thứ tự / bỏ qua task, áp dụng ý kiến advisor, tự sửa theo review, `gate_override`, phân loại ở `model-sync` — ghi một dòng:
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/decision.py add <pha> "<quyết định>" "<lý do>" "<bằng chứng>" "<kết quả>"`.
-Không ghi việc làm theo đúng flow (đã có `runs.log`). File `.sdlc/state/decisions.tsv` là cá nhân; báo cáo cuối của lần chạy liệt kê các quyết định đã ghi, người dùng xem lại bằng `/sdlc-builder:status decisions`.
-
 ## Giao việc cho agent
 
-- Model: hook `agent_guard` tự đặt theo `config.orchestration.models.<agent>` (advisor: `config.advisor.model`) — không cần truyền `model`, truyền khác config cũng bị ghi đè.
+- Model: `config.orchestration.models.<agent>`; `inherit` → không truyền model.
 - Agent không đọc được skill → prompt giao việc phải tự chứa:
   - đường dẫn profile/config, đầu vào, nơi ghi đầu ra;
   - quy ước ID (`profile.ids`), `docs_lang`, quy tắc viết tài liệu (tóm tắt từ [`doc-writing`](doc-writing.md));
   - mục memory liên quan (bước mở đầu 3), template nếu có.
 - Nhiều agent song song: tối đa `config.orchestration.max_agents`; các agent không được ghi chung một file.
-- Agent trả về `blocked`, hoặc `health-last.json` có `result: advise` (hook phát hiện cùng lỗi lặp `config.advisor.retry_threshold` lần) → nếu `config.advisor.enabled`, gọi agent `advisor` (hook chặn quá `advisor.max_consults_per_task` lần / TASK — ghi TASK-xxx trong prompt) kèm `log`, rồi **gửi tiếp cho đúng agent đó** (SendMessage tới agent_id — lượt tự sửa còn lại tính tiếp; không có SendMessage → giao lại agent mới); vẫn kẹt → hỏi người dùng.
+- Agent trả về `blocked`, hoặc `health-last.json` có `result: advise` (hook phát hiện cùng lỗi lặp `config.advisor.retry_threshold` lần) → nếu `config.advisor.enabled`, gọi agent `advisor` (tối đa `max_consults_per_task`) kèm `log`, rồi **gửi tiếp cho đúng agent đó** (SendMessage tới agent_id — lượt tự sửa còn lại tính tiếp; không có SendMessage → giao lại agent mới); vẫn kẹt → hỏi người dùng.
 
 ## Vòng tự sửa — mọi pha
 

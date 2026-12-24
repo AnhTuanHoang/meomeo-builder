@@ -10,12 +10,12 @@ Template: templates/design/screen-spec.md — dùng bởi `/sdlc-builder:design 
 | Mục đích | |
 | Người dùng / quyền | |
 | Yêu cầu liên quan | REQ-xxx |
-| Thiết kế | <link tới node Figma / board Penpot> |
+| Figma | <link tới node> |
 | Trang mẫu (template) | <trang gần nhất trong `ui.template`, vd: list-table, form, dashboard> |
 | Màn hình trước / sau | SCR-xxx / SCR-xxx |
 
 ## Bố cục
-<ảnh từ Figma / Penpot (`![](...)`), hoặc wireframe ASCII trong khối ``` — khung ┌─┐, nút [ Lưu ], ô nhập [____], select [ … ▼], [x], (o): cú pháp ở skills/export/map-format.md để /sdlc-builder:export vẽ lại sang Excel>
+<ảnh từ Figma (`![](...)`), hoặc wireframe ASCII trong khối ``` — khung ┌─┐, nút [ Lưu ], ô nhập [____], select [ … ▼], [x], (o): cú pháp ở skills/export/map-format.md để /sdlc-builder:export vẽ lại sang Excel>
 
 ## Hạng mục
 | # | Tên | Loại | Bắt buộc | Định dạng / độ dài | Giá trị mặc định | Nguồn dữ liệu | Ghi chú |

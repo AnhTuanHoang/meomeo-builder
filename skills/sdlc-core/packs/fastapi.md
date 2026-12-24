@@ -14,7 +14,6 @@ Dependency `fastapi`. ORM: `sqlalchemy` / `sqlmodel`; migration: `alembic` (có 
 | test_changed | `pytest {test_files}` |
 | lint | `ruff check . && mypy app` (nếu đã cấu hình mypy) |
 | migration check | `alembic check` (alembic ≥ 1.9) — model đổi mà chưa có revision → fail |
-| scip_index | `npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip` — tùy chọn, chạy trong venv dự án (cần `pip` và Node) |
 
 ## Cấu trúc
 
@@ -51,22 +50,12 @@ tests/
 
 ## Checklist review
 
-Chỉ những gì rule máy không bắt được:
-
+- Gọi hàm đồng bộ chặn (`requests`, `time.sleep`, driver sync) trong `async def` — major.
 - Endpoint trả ORM / dict chứa field nhạy cảm (password hash) — critical.
 - Thiếu `Depends` xác thực ở endpoint không public — critical.
-- Revision alembic thiếu / không khớp model — major (lint có `alembic check` nếu đã cấu hình).
-
-## Rule tĩnh (+)
-
-- tool `*.py`: `ruff check --no-fix --select ASYNC {files}`
-
-| ID | File | Regex | Mức | Thông báo |
-|---|---|---|---|---|
-| FA-SQL-TEXT | *.py | `text\(\s*f["']` | critical | `text(f"...")` — dùng bind param |
-| FA-CORS | *.py | `allow_origins\s*=\s*\[\s*["']\*["']\s*\][\s\S]{0,300}?allow_credentials\s*=\s*True` | major | CORS `*` kèm credentials |
-
-Mã ruff ASYNC: gọi chặn (`requests`, `time.sleep`, `open`) trong `async def`.
+- SQL text ghép chuỗi (`text(f"...")`) — critical.
+- Revision alembic thiếu / không khớp model — major.
+- CORS `allow_origins=["*"]` kèm `allow_credentials=True` — major.
 
 ## Test
 

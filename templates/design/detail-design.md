@@ -130,50 +130,10 @@ sequenceDiagram
 ## 7. Quy tắc nghiệp vụ / tính toán
 <!-- Công thức, bảng quyết định, trạng thái (stateDiagram nếu có vòng đời). -->
 
-## 8. Bất biến và mô hình TLA+
+## 8. Ghi chú cho implement và unit test
+<!-- Điểm dễ sai, trường hợp biên cần UT. Check spec mục 4 là nguồn chính cho test case UT nhóm A / B. -->
 
-<!-- Bắt buộc khi xử lý có: state machine / vòng đời nhiều trạng thái, nhiều điều kiện chồng chéo, retry / timeout,
-     thao tác đồng thời (2 người cùng sửa, batch song song), workflow duyệt nhiều bước. Còn lại → ghi "Không áp dụng — <lý do>".
-     Thứ tự: viết bảng bất biến TRƯỚC (câu thường, lấy từ yêu cầu / quy tắc nghiệp vụ), rồi mới viết mô hình.
-     Mô hình: models/<tên file DD này>.tla + .cfg cạnh file này (+ .reach.cfg) — đúng tên để implement / model-sync tìm được mô hình của DD.
-     Kết quả do bước model-check ghi (<module>.result.json). -->
-
-| Mục | Nội dung |
-|---|---|
-| Quyết định | <!-- có / không mô hình — user:<tên> / designer, YYYY-MM-DD, lý do (từ bước chọn DD cần mô hình) --> |
-| Mô hình | `models/<module>.tla`, `.cfg`, `.reach.cfg` (+ `.view.ts` cho sơ đồ) |
-| Phạm vi kiểm | <!-- CONSTANTS: 2 người dùng, 2 phòng, 3 khung giờ, MaxRetry = 2 --> |
-| Ngoài mô hình | <!-- những gì mô hình bỏ qua: UI, định dạng dữ liệu, hiệu năng, lỗi mạng ngoài retry... --> |
-| Kết quả TLC | <!-- pass / ngày / runner / số trạng thái — theo <module>.result.json --> |
-
-**Bất biến** — mỗi dòng là một `INVARIANT` trong `.cfg`, tên TLA+ không đổi khi sửa mô hình.
-
-| ID | Bất biến (câu thường) | Tên TLA+ | Nguồn (REQ / DD / check spec) | Hậu quả nếu vỡ |
-|---|---|---|---|---|
-| INV-0xx | Một phòng không có hai lượt đặt `approved` chồng giờ | NoDoubleBooking | REQ-0xx, DD-0xx, check spec #5 | Hai người cùng đến một phòng |
-
-**Hành động** — mỗi action trong `Next` ứng với một xử lý / sự kiện thật.
-
-| Action TLA+ | Xử lý / sự kiện | DD |
-|---|---|---|
-| Submit(u, r, t) | Người dùng gửi đặt phòng | DD-0xx |
-
-**Trạng thái phải đạt được** (`.reach.cfg`, mỗi dòng phải bị TLC "vi phạm" — chứng minh mô hình không rỗng)
-
-| Tên TLA+ | Trạng thái | 
-|---|---|
-| Reach_Approved | Có ít nhất một lượt đặt được duyệt |
-
-**Counterexample đã tìm** — giữ cả khi đã sửa; mỗi dòng là nguồn của một test hồi quy kỹ thuật `model` (test spec ghi ở cột Refer `INV-xxx CE-<lần>` — DD đã khóa sau gate, không ghi ngược vào đây).
-
-| Lần | INV | Đường lỗi (từng bước = action) | Nguyên nhân / cách sửa thiết kế |
-|---|---|---|---|
-| CE-1 | INV-0xx | 1. A gửi đặt P1 9h → 2. B gửi đặt P1 9h → 3. Duyệt A → 4. Duyệt B | Duyệt không kiểm trùng lại → DD-0xx thêm kiểm trùng trong transaction khi duyệt |
-
-## 9. Ghi chú cho implement và unit test
-<!-- Điểm dễ sai, trường hợp biên cần UT. Check spec mục 4 là nguồn chính cho test case UT nhóm A / B; mục 8 (bất biến, counterexample) là nguồn cho test kỹ thuật property / model. -->
-
-## 10. Lịch sử thay đổi
+## 9. Lịch sử thay đổi
 
 | Phiên bản | Ngày | Nội dung | Người sửa | CR |
 |---|---|---|---|---|

@@ -1,7 +1,7 @@
 ---
 name: status
 description: Tiến độ SDLC: pha, gate, task, bug, truy vết, cảnh báo, bước tiếp. Dùng khi hỏi dự án đang ở đâu.
-argument-hint: "[ngắn | đầy đủ | flow [<methodology> | <id pha> | <command>] | metrics [--since YYYY-MM-DD] | decisions [--last N]]"
+argument-hint: "[ngắn | đầy đủ | flow [<methodology> | <id pha> | <command>] | metrics [--since YYYY-MM-DD]]"
 ---
 
 # /sdlc-builder:status
@@ -42,8 +42,6 @@ Bước tiếp: /sdlc-builder:review design
 - Pha hiện tại quá `monitor.phase_stale_days` ngày.
 - `monitor.docs_drift`: file code trong `tasks[].files` có commit mới hơn ngày cập nhật của DD liên kết (`git log -1 --format=%cs`) → tài liệu có thể đã lệch.
 - Câu hỏi `open` quá hạn, hoặc câu `open` của pha hiện tại chặn gate.
-- `scripts/gate_check.py` (pha hiện tại; hybrid: từng increment đang chạy) → dòng `fail` là cảnh báo "gate sẽ không qua" kèm chi tiết.
-- `scripts/formal_sync.py check` → mô hình TLA+ lệch so với code (code bao phủ đổi sau lần đồng bộ) → gợi ý `/sdlc-builder:design model-sync`.
 - Gate bị bỏ qua (`gate_override` trong `history.log`).
 - BUG critical đang mở; BUG chưa đóng quá `monitor.bug_stale_days` ngày (tính từ ngày phát hiện trong file BUG).
 - PM (có `docs/pm/`): issue `open` quá hạn; rủi ro điểm ≥ 6 quá ngày xem lại; CQ `sent` quá hạn trả lời; milestone trong `wbs.md` quá ngày KH mà chưa xong.
@@ -93,11 +91,7 @@ Bước tiếp: /sdlc-builder:implement next (INC-01) · /sdlc-builder:review de
 
 `flow <id pha>` → thêm chi tiết của pha đó: `requires`, `outputs`, danh sách `exit_criteria` đầy đủ.
 
-`flow <command>` (init / plan / design / qa / implement / test, hoặc command của dự án) → các **bước bên trong** command, đọc từ flow đã ghép (`.sdlc/flows/<command>.yaml` của dự án → `${CLAUDE_PLUGIN_ROOT}/flows/<command>.yaml` — [flows/README.md](../../flows/README.md#flow-của-dự-án--sửa-bước-thêm-command)); bước đến từ dự án đánh dấu `(dự án)`, bước bị `remove` không vẽ: mỗi bước một dòng `id — say`, kèm điều kiện (`condition`), vòng lặp / song song, file ghi (`writes`), cách tự sửa (`on_fail`, `on_error`: khối + số lần). Bước `hook:` ghi "(tự động)".
-
-## 5b. `decisions` — nhật ký quyết định
-
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/decision.py" list --last <N, mặc định 20>` → in nguyên kết quả (thời điểm, pha, quyết định, lý do, bằng chứng, kết quả). Không diễn giải lại.
+`flow <command>` (init / plan / design / qa / implement / test) → các **bước bên trong** command, đọc từ `${CLAUDE_PLUGIN_ROOT}/flows/<command>.yaml`: mỗi bước một dòng `id — say`, kèm điều kiện (`condition`), vòng lặp / song song, file ghi (`writes`), cách tự sửa (`on_fail`, `on_error`: khối + số lần). Bước `hook:` ghi "(tự động)".
 
 ## 6. `metrics` — số liệu chạy
 

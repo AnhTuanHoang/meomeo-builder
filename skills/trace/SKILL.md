@@ -15,7 +15,7 @@ ID có thể ở dạng cũ (`BD-001`) hoặc kèm owner (`BD-TUANHA-001`) — c
 
 ## `check` (mặc định) — chỉ đọc
 
-Chạy `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/trace_check.py check [--scope INC-xx]` (hybrid: mỗi increment đang chạy một lần) — in nguyên kết quả, không tự Grep / suy luận thêm. Dạng:
+Thao tác **check** của traceability theo mức của pha hiện tại (`current_phase`; hybrid: từng increment theo `scope`). In:
 
 ```
 Bao phủ: thiết kế 18/20 (90%) · test case 14/20 (70%) · TASK 12/20 · test pass 8/20 (40%)
@@ -30,14 +30,14 @@ Không ghi file. Có khoảng trống → gợi ý command bổ sung (`design`, 
 
 ## `update` — thêm ID mới + cập nhật kết quả
 
-1. Cột ID: `trace_check.py rebuild --write` (tất định, giữ cột Kết quả).
+1. Grep `<paths.docs>`, `<paths.test_design>`, `state.tasks`: ID mới chưa có trong ma trận → thao tác **add** (theo REQ mà mục đó ghi liên kết).
 2. Thao tác **update-results** (UT tổng hợp từ mọi `test-results/*/`).
 3. Ghi ngày `Cập nhật`, rồi chạy `check` và in kết quả.
 
 ## `rebuild` — dựng lại từ tài liệu
 
-Khi ma trận chưa có, hỏng hoặc lệch nhiều (sau merge nhánh song song). `trace_check.py rebuild` → in diff ma trận tính được vs file hiện tại (giữ mô tả + cột Kết quả) → người dùng đồng ý → `rebuild --write`.
+Khi ma trận chưa có, hỏng hoặc lệch nhiều (sau merge nhánh song song). Đọc REQ trong SRS (agile: backlog), mỗi REQ một dòng; điền các cột bằng liên kết REQ ghi trong BD/DD/SCR/test case và `state.tasks`; kết quả như `update`. Hiển thị diff với ma trận cũ → người dùng đồng ý mới ghi đè.
 
 ## `<ID>` — chuỗi của một mục — chỉ đọc
 
-`trace_check.py chain <ID>` → chuỗi lên (REQ nguồn) và xuống theo loại; diễn giải thêm kết quả nếu cần. Vẽ chuỗi trước/sau của ID (`REQ-…`, `BD-…`, `SCR-…`, `TC`, `BUG-…`, `CR-…`): REQ nguồn → thiết kế → TASK → test case → kết quả, kèm file định nghĩa từng ID. Dùng trước khi sửa một mục để biết sẽ ảnh hưởng tới đâu.
+Vẽ chuỗi trước/sau của ID (`REQ-…`, `BD-…`, `SCR-…`, `TC`, `BUG-…`, `CR-…`): REQ nguồn → thiết kế → TASK → test case → kết quả, kèm file định nghĩa từng ID. Dùng trước khi sửa một mục để biết sẽ ảnh hưởng tới đâu.
