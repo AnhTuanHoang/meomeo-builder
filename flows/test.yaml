@@ -1,0 +1,98 @@
+command: test
+description: Pha kiểm thử — chạy test đã thiết kế theo mức, ghi kết quả (UT → thư mục cá nhân), báo cáo, BUG
+args:
+  level: unit | integration | system | acceptance — MỘT mức mỗi lần (mặc định theo pha hiện tại); mỗi mức có gate riêng theo methodology
+  cases: TC-ID ... (mặc định toàn bộ case của mức / increment)
+
+steps:
+  - id: open
+    say: Thủ tục mở đầu — test case đã duyệt, TASK liên quan đã xong
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, tester]
+    mode: required
+
+  - id: prepare
+    say: Xác định mức, case; hỏi môi trường / dữ liệu đã sẵn sàng chưa
+    uses: [self#1., ask]
+    output: [levels, cases]
+    mode: required
+
+  - id: run-auto
+    say: Chạy test tự động TOÀN BỘ của mức (không giới hạn như health check) — tester
+    uses: [self#2., agent:tester]
+    loop: levels
+    output: [auto_results, manual_cases]
+    on_error:
+      uses: agent:advisor
+      max_retries: 1
+      then: ask
+    mode: required
+
+  - id: run-manual
+    say: Case thủ công (UT nhóm C / D, IT / ST / UAT không có script) → checklist cho người dùng chạy tay, nhận kết quả
+    uses: [self#2., ref:design/ui.md#check, ask]
+    condition: "manual_cases không rỗng"
+    output: [manual_results]
+    mode: optional
+
+  - id: mutation
+    say: Mutation testing trên code thay đổi — mutation score, mutant sống → báo cáo (không phải BUG)
+    uses: [self#3., agent:tester, ref:sdlc-core/packs/README.md]
+    condition: "config.test.mutation.enabled == true, mức unit / integration, và test tự động của mức đã pass hết"
+    writes: ["{{profile.paths.test_design}}/test-reports/mutation-<mức>-<ngày>.md"]
+    output: [mutation_score, surviving_mutants]
+    mode: optional
+
+  - id: fuzz
+    say: Fuzzing case có Kỹ thuật fuzz, mỗi target tối đa config.test.fuzz.time_budget — crash → NG + BUG, input vào corpus
+    uses: [self#4., agent:tester, ref:sdlc-core/packs/README.md]
+    condition: "config.test.fuzz.enabled == true và test spec của mức có case Kỹ thuật fuzz"
+    output: [fuzz_results]
+    mode: optional
+
+  - id: record-results
+    say: Ghi kết quả — UT → test-results/<tester>/ (cá nhân); mức khác → test spec của mức
+    uses: [self#5., ref:sdlc-core/test-results.md, template:test/test-result.md]
+    writes:
+      - "{{profile.paths.test_design}}/test-results/{{tester}}/UT-<tính năng>.md   # mức trong config.test.personal_results"
+      - "test spec của mức (IT / ST / UAT)"
+    mode: required
+
+  - id: bugs
+    say: Case NG → BUG-xxx, gợi ý /sdlc-builder:implement sửa BUG
+    uses: [self#5., template:test/bug-report.md]
+    condition: "có kết quả NG"
+    writes: [test-design/bugs/]
+    mode: required
+
+  - id: report
+    say: Báo cáo test — tổng hợp từ MỌI thư mục test-results/*/ (dòng mới nhất mỗi case) + test spec
+    uses: [template:test/test-report.md, ref:sdlc-core/test-results.md]
+    writes: [test-design/test-reports/]
+    mode: required
+
+  - id: close
+    say: Thủ tục kết thúc — state, ma trận truy vết (cột Kết quả), đề xuất memory lessons (pitfall)
+    uses: [self#6., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
+    mode: required
+
+  - id: review
+    say: Gate — review kết quả test + tự sửa → duyệt
+    uses: command:review test
+    on_fail:
+      uses: agent:tester
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Test {{levels}}: {{ok}} OK · {{ng}} NG · {{blocked}} blocked · {{not_run}} chưa chạy — {{bug_count}} BUG mới.
+    {{mutation_score}}   (mutation score / số mutant sống — chỉ khi bật config.test.mutation)
+    Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
+
+on_error:
+  max_retries: 3
+  message: "{{report}}\n⚠️ {{failed_step}}: {{error}} — cần bạn quyết định."

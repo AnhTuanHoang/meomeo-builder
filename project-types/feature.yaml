@@ -1,0 +1,26 @@
+# Ghi đè methodology cho dự án thêm / sửa tính năng trên hệ thống có sẵn (luật áp dụng: skills/sdlc-core/gates.md).
+# Tài liệu cập nhật thẳng vào thư mục chuẩn của hệ thống (docs/02-basic-design/...); docs/features/<tên>/ chỉ chứa impact-analysis.
+# Lưu ý YAML: tiêu chí có dấu ": " phải đặt trong ngoặc kép.
+name: feature
+
+exit_criteria:
+  plan:
+    add:
+      - "Có impact-analysis (docs/features/<tên>/impact-analysis.md): module, màn hình, API, bảng, batch bị ảnh hưởng"
+      - Chức năng hiện có không được thay đổi được ghi rõ (yêu cầu "không được phá")
+  design-basic:
+    replace:
+      - Mọi REQ mới / thay đổi (Must/Should) có BD; phần sửa trên hệ thống hiện có ghi rõ trước / sau
+      - Thiết kế khớp kiến trúc và quy ước hiện có (docs/system-overview/); khác → có ADR và đã ghi vào decisions.md
+      - Màn hình mới / thay đổi có đặc tả SCR (hybrid — ở design-screen)
+      - Message, quyền, bảng / cột, API mới đã thêm vào sổ dùng chung; sửa mục đang dùng → CR
+      - Sửa tài liệu đã duyệt đều qua CR
+  design-detail:
+    add:
+      - Phần sửa trên module hiện có ghi rõ trước / sau
+  "qa*":
+    add:
+      - Có test regression cho chức năng hiện có trong vùng ảnh hưởng (từ impact-analysis)
+  implement:
+    add:
+      - Test sẵn có của hệ thống vẫn pass (không regression)

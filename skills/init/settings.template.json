@@ -1,0 +1,87 @@
+{
+  "extraKnownMarketplaces": {
+    "meomeo-builder": {
+      "source": {
+        "source": "github",
+        "repo": "AnhTuanHoang/meomeo-builder"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "sdlc-builder@meomeo-builder": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash({{commands.build}}:*)",
+      "Bash({{commands.test}}:*)",
+      "Bash({{commands.lint}}:*)",
+      "Bash({{commands.format}}:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git show:*)",
+      "Bash(rg:*)"
+    ],
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(rm:*)"
+    ],
+    "deny": [
+      "Bash(sudo:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./secrets/**)",
+      "Read(./**/*.key)",
+      "Read(./**/*.pem)",
+      "Read(./**/credentials.json)",
+      "Bash(cat *.env*)",
+      "Bash(env)",
+      "Bash(printenv)",
+      "Bash(rm -rf *)",
+      "Bash(* rm -rf *)",
+      "Bash(sudo *)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean -fd*)",
+      "Bash(curl *| sh)",
+      "Bash(wget *| sh)",
+      "Edit(.claude/settings*)",
+      "Write(.claude/settings*)",
+      "MultiEdit(.claude/settings*)",
+      "Edit(.claude-plugin/settings*)",
+      "Write(.claude-plugin/settings*)",
+      "MultiEdit(.claude-plugin/settings*)",
+      "Edit(.eslintrc*)",
+      "Write(.eslintrc*)",
+      "MultiEdit(.eslintrc*)",
+      "Edit(eslint.config.*)",
+      "Write(eslint.config.*)",
+      "MultiEdit(eslint.config.*)",
+      "Edit(biome.json)",
+      "Write(biome.json)",
+      "MultiEdit(biome.json)",
+      "Edit(tsconfig*.json)",
+      "Write(tsconfig*.json)",
+      "MultiEdit(tsconfig*.json)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && {{commands.format}} >/dev/null 2>&1 || true",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

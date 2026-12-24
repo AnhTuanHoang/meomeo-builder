@@ -1,0 +1,147 @@
+# Hybrid waterfall (Water-Scrum-Fall, các pha chạy chồng lấn theo thời gian):
+#   Đầu — waterfall: yêu cầu + thiết kế cơ bản NỀN (kiến trúc, quy ước chung, danh sách màn hình) một lần, duyệt baseline.
+#   Giữa — cuốn chiếu theo increment (một màn hình / nhóm chức năng nhỏ): BD màn hình → DD → test case → code → UT/IT → review.
+#          Các increment chạy song song: INC-01 đang code trong khi INC-02 làm DD, INC-03 làm BD.
+#   Cuối — waterfall: system test + UAT trên toàn hệ thống, release.
+# Lưu ý YAML: tiêu chí có dấu ": " phải đặt trong ngoặc kép.
+# exit_criteria: reviewer kiểm tra từng tiêu chí khi /sdlc-builder:review <pha> (xem skills/sdlc-core/gates.md).
+# Pha loop: tiêu chí áp dụng cho phạm vi của increment đang xét; gate tính riêng từng increment (skills/sdlc-core/gates.md).
+name: hybrid
+traceability: recommended
+iterative: partial                 # chỉ các pha có `loop: increment` lặp lại (xem skills/sdlc-core/gates.md)
+
+phases:
+  # --- Đầu: waterfall ---
+  - id: plan
+    command: plan
+    outputs: [docs/01-requirements/]
+    exit_criteria:
+      - Mọi REQ có ID, mô tả, độ ưu tiên, tiêu chí chấp nhận kiểm chứng được, nguồn
+      - Có yêu cầu phi chức năng (hiệu năng, bảo mật, khả dụng) hoặc ghi rõ "không áp dụng"
+      - "Phạm vi và ngoài phạm vi ghi rõ (SRS: phạm vi chức năng; project-plan: phạm vi công việc); giả định, ràng buộc, rủi ro được liệt kê"
+      - "Hệ thống có giao diện: có danh sách màn hình dự kiến, mỗi màn hình liên kết REQ"
+      - Câu hỏi của pha trong docs/questions/ không còn open (answered / closed, hoặc deferred kèm người chịu trách nhiệm và hạn); tài liệu không còn "(chờ Q-xxx)" của câu đã trả lời
+      - Có milestone / lịch tổng thể
+
+  - id: design-basic
+    command: design basic
+    requires: [plan]
+    # BD nền — chỉ phần dùng chung. Đặc tả từng màn hình / chức năng làm ở design-screen theo increment.
+    # Chỉ khóa file nền; sổ dùng chung (message-list, permission-matrix, db-design, api-spec) còn mở cho increment
+    # thêm mục mới (quy tắc: skills/sdlc-core/gates.md).
+    outputs: [docs/02-basic-design/basic-design.md]
+    exit_criteria:
+      - Danh sách chức năng (BD-xxx) bao phủ mọi REQ Must/Should; không có BD mồ côi
+      - Có kiến trúc tổng thể, danh sách màn hình + sơ đồ chuyển màn hình (nếu có UI), mỗi màn hình liên kết REQ
+      - Có thiết kế DB mức bảng cho dữ liệu nền (master, người dùng, bảng dùng chung) và danh sách API / giao diện ngoài dự kiến
+      - Có message chung (message-list.md) và vai trò (permission-matrix.md) — mục riêng của màn hình thêm sau ở design-screen
+      - Quyết định kiến trúc quan trọng có ADR và đã ghi vào decisions.md
+      - Yêu cầu phi chức năng có phương án thiết kế tương ứng
+      - Kiến trúc và quy ước chung (xử lý lỗi, log, phân quyền, đặt tên, layout màn hình) đủ ổn định để các increment làm độc lập
+
+  - id: qa-system
+    command: qa system             # test case ST + UAT, viết dần khi BD màn hình của từng increment được duyệt
+    requires: [design-basic]       # gate qua khi mọi increment đã approved design-screen (tiêu chí "mọi BD")
+    outputs: [test-design/test-cases/]
+    exit_criteria:
+      - "Có test plan tổng: mức test, môi trường, dữ liệu, tiêu chí bắt đầu/kết thúc ST và UAT"
+      - Mọi REQ có test case acceptance; mọi BD có test case system
+      - Test case có bước, dữ liệu, kết quả mong đợi rõ ràng; có trường hợp biên và lỗi
+
+  - id: increment-plan
+    command: plan increments       # chia REQ/BD thành các increment INC-xx, thứ tự, milestone
+    requires: [design-basic]
+    outputs: [docs/iterations/increment-plan.md]
+    exit_criteria:
+      - Mọi REQ/BD trong phạm vi được gán vào đúng một increment
+      - Mỗi increment có phạm vi, phụ thuộc, milestone, tiêu chí hoàn thành
+      - Thứ tự increment tôn trọng phụ thuộc (nền tảng, master data, phần rủi ro cao trước)
+      - Thứ tự và phạm vi increment đã ghi vào decisions.md
+
+  # --- Giữa: lặp theo increment, các increment chạy chồng lấn ---
+  - id: design-screen
+    command: design screen         # BD của increment: đặc tả SCR, API; thêm mục vào sổ dùng chung
+    loop: increment
+    requires: [increment-plan]
+    outputs: [docs/02-basic-design/]
+    exit_criteria:
+      - Mỗi màn hình của increment có đặc tả SCR (hạng mục, validate, sự kiện); mỗi API của increment có đặc tả trong api-spec.md
+      - Mọi REQ của increment được SCR / API đặc tả bao phủ
+      - Message, quyền, bảng / cột, API mới đã thêm vào sổ dùng chung (message-list, permission-matrix, db-design, api-spec)
+      - Không sửa / xoá mục trong sổ dùng chung mà increment khác đã dùng (cần sửa → CR)
+      - Không mâu thuẫn với BD nền và BD của increment khác đã duyệt
+
+  - id: design-detail
+    command: design detail
+    loop: increment
+    requires: [design-screen]
+    outputs: [docs/03-detail-design/]
+    exit_criteria:
+      - Mọi BD trong phạm vi increment được ít nhất một DD chi tiết hóa
+      - Mỗi module có trách nhiệm, input/output, xử lý chính, xử lý lỗi, dữ liệu sử dụng
+      - DB có định nghĩa cột, kiểu, ràng buộc, index (và thiết lập tối ưu nếu cần); API có request/response, mã lỗi
+      - Màn hình có định nghĩa hạng mục và check spec; mọi kiểm tra có Message ID tồn tại trong message-list.md
+      - Có bảng CRUD bảng × xử lý; quyền khớp permission-matrix.md
+      - Không mâu thuẫn với thiết kế cơ bản và DD của increment khác đã duyệt
+
+  - id: qa-unit
+    command: qa unit               # test case UT + IT cho increment
+    loop: increment
+    requires: [design-detail]
+    exit_criteria:
+      - Mọi DD của increment có test case unit / integration
+      - Có test case regression cho phần của increment khác (đã code) bị ảnh hưởng
+
+  - id: implement
+    command: implement
+    loop: increment
+    requires: [design-detail, qa-unit]
+    exit_criteria:
+      - Mọi TASK của increment done; không còn task blocked
+      - Build và lint pass; unit test của increment pass
+      - Test của các increment khác đã code vẫn pass (không regression)
+      - Review code pass (không còn lỗi critical/major)
+      - Thay đổi ảnh hưởng thiết kế cơ bản đã có CR
+
+  - id: test-unit
+    command: test unit             # chạy UT + IT của increment
+    loop: increment
+    requires: [implement]
+    exit_criteria: &test_exit
+      - Mọi test case của mức đã chạy (không còn not-run, trừ khi được duyệt hoãn kèm lý do)
+      - Test case fail đều có BUG; không còn BUG critical/major mở
+      - Có bằng chứng cho từng test case (khi config.test.evidence = true)
+      - "Có báo cáo test: số pass/fail/blocked, BUG, đánh giá chất lượng"
+
+  - id: increment-review
+    command: review increment      # demo / review increment, chốt sang increment tiếp
+    loop: increment
+    requires: [test-unit]
+    outputs: [docs/iterations/]
+    exit_criteria:
+      - Mọi tiêu chí hoàn thành của increment (trong increment-plan) đạt
+      - Demo / xác nhận với người dùng hoặc khách hàng đã thực hiện, phản hồi đã ghi lại
+      - Phản hồi dẫn tới thay đổi phạm vi đã thành CR hoặc đưa vào increment sau
+      - Bài học của increment đã ghi vào patterns.md
+
+  # --- Cuối: waterfall ---
+  - id: test-system
+    command: test system
+    requires: [increment-review, qa-system]   # khi mọi increment đã approved increment-review
+    exit_criteria: *test_exit
+  - id: test-acceptance
+    command: test acceptance
+    requires: [test-system]
+    outputs: [test-design/test-reports/]
+    exit_criteria: *test_exit
+
+  - id: release
+    command: release
+    requires: [test-acceptance]
+    outputs: [docs/05-release/]
+    exit_criteria:
+      - Release note khớp thay đổi thực tế (TASK, REQ, BUG đã sửa) của mọi increment
+      - Có checklist triển khai và kế hoạch rollback đã được người phụ trách vận hành xác nhận
+      - Không còn BUG critical/major mở; BUG minor còn lại được liệt kê trong release note
+      - Tài liệu bàn giao đầy đủ (khi kết thúc dự án)
+      - Bài học kinh nghiệm đã ghi vào patterns.md

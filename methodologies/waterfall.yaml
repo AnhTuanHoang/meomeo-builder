@@ -1,0 +1,98 @@
+# Waterfall: các pha tuần tự, mỗi pha qua gate mới sang pha sau.
+# Test design làm sau khi thiết kế xong; test chạy từ dưới lên: UT → IT → ST → UAT.
+# Lưu ý YAML: tiêu chí có dấu ": " phải đặt trong ngoặc kép.
+# exit_criteria: reviewer kiểm tra từng tiêu chí khi /sdlc-builder:review <pha> (xem skills/sdlc-core/gates.md).
+name: waterfall
+traceability: recommended
+iterative: false
+
+phases:
+  - id: plan
+    command: plan
+    outputs: [docs/01-requirements/]
+    exit_criteria:
+      - Mọi REQ có ID, mô tả, độ ưu tiên, tiêu chí chấp nhận kiểm chứng được, nguồn
+      - Có yêu cầu phi chức năng (hiệu năng, bảo mật, khả dụng) hoặc ghi rõ "không áp dụng"
+      - "Phạm vi và ngoài phạm vi ghi rõ (SRS: phạm vi chức năng; project-plan: phạm vi công việc); giả định, ràng buộc, rủi ro được liệt kê"
+      - "Hệ thống có giao diện: có danh sách màn hình dự kiến, mỗi màn hình liên kết REQ"
+      - Câu hỏi của pha trong docs/questions/ không còn open (answered / closed, hoặc deferred kèm người chịu trách nhiệm và hạn); tài liệu không còn "(chờ Q-xxx)" của câu đã trả lời
+      - Có milestone / lịch tổng thể
+
+  - id: design-basic
+    command: design basic
+    requires: [plan]
+    outputs: [docs/02-basic-design/]
+    exit_criteria:
+      - Mọi REQ (Must/Should) được ít nhất một BD bao phủ; không có BD mồ côi
+      - Có kiến trúc tổng thể, danh sách màn hình + sơ đồ chuyển màn hình (nếu có UI), thiết kế DB mức bảng, danh sách API / giao diện ngoài
+      - Mỗi màn hình có đặc tả SCR (hạng mục, validate, sự kiện)
+      - Có danh sách message chung (message-list.md) và ma trận phân quyền (permission-matrix.md) bao phủ mọi vai trò và màn hình / API
+      - Quyết định kiến trúc quan trọng có ADR và đã ghi vào decisions.md
+      - Yêu cầu phi chức năng có phương án thiết kế tương ứng
+      - Không mâu thuẫn với tài liệu yêu cầu đã duyệt
+
+  - id: design-detail
+    command: design detail
+    requires: [design-basic]
+    outputs: [docs/03-detail-design/]
+    exit_criteria:
+      - Mọi BD được ít nhất một DD chi tiết hóa
+      - Mỗi module có trách nhiệm, input/output, xử lý chính, xử lý lỗi, dữ liệu sử dụng
+      - DB có định nghĩa cột, kiểu, ràng buộc, index (và thiết lập tối ưu nếu cần); API có request/response, mã lỗi
+      - Màn hình có định nghĩa hạng mục và check spec; mọi kiểm tra có Message ID tồn tại trong message-list.md
+      - Có bảng CRUD bảng × xử lý; quyền khớp permission-matrix.md
+      - Đủ chi tiết để chia task implement mà không phải đoán
+      - Không mâu thuẫn với thiết kế cơ bản đã duyệt
+
+  - id: qa
+    command: qa                    # test plan + test case mọi mức (unit, integration, system, acceptance)
+    requires: [design-detail]
+    outputs: [test-design/test-plan/, test-design/test-cases/]
+    exit_criteria:
+      - "Có test plan: phạm vi, mức test, môi trường, dữ liệu, tiêu chí bắt đầu/kết thúc test, lịch"
+      - Mọi REQ có test case acceptance; mọi BD có test case system; mọi DD có test case integration/unit
+      - Test case có bước, dữ liệu, kết quả mong đợi rõ ràng; có trường hợp biên và lỗi
+      - Ma trận truy vết không còn khoảng trống ở cột test
+
+  - id: implement
+    command: implement
+    requires: [qa]
+    exit_criteria:
+      - Mọi TASK ở trạng thái done; không còn task blocked
+      - Build và lint pass
+      - Unit test viết theo test case UT, chạy pass
+      - Review code pass (không còn lỗi critical/major)
+      - Thay đổi ảnh hưởng thiết kế đã có CR và được cập nhật vào DD
+
+  - id: test-unit
+    command: test unit
+    requires: [implement]
+    exit_criteria: &test_exit
+      - Mọi test case của mức đã chạy (không còn not-run, trừ khi được duyệt hoãn kèm lý do)
+      - Test case fail đều có BUG; không còn BUG critical/major mở
+      - Có bằng chứng cho từng test case (khi config.test.evidence = true)
+      - "Có báo cáo test: số pass/fail/blocked, BUG, đánh giá chất lượng"
+  - id: test-integration
+    command: test integration
+    requires: [test-unit]
+    exit_criteria: *test_exit
+  - id: test-system
+    command: test system
+    requires: [test-integration]
+    exit_criteria: *test_exit
+  - id: test-acceptance
+    command: test acceptance
+    requires: [test-system]
+    outputs: [test-design/test-reports/]
+    exit_criteria: *test_exit
+
+  - id: release
+    command: release
+    requires: [test-acceptance]
+    outputs: [docs/05-release/]
+    exit_criteria:
+      - Release note khớp thay đổi thực tế (TASK, REQ, BUG đã sửa)
+      - Có checklist triển khai và kế hoạch rollback đã được người phụ trách vận hành xác nhận
+      - Không còn BUG critical/major mở; BUG minor còn lại được liệt kê trong release note
+      - Tài liệu bàn giao đầy đủ (khi kết thúc dự án)
+      - Bài học kinh nghiệm đã ghi vào patterns.md

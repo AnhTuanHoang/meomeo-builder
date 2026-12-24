@@ -1,0 +1,15 @@
+{
+  "name": "meomeo-builder",
+  "description": "Marketplace plugin for SDLC framework",
+  "owner": {
+    "name": "tuanha",
+    "email": "anhtuanhoang0921@gmail.com"
+  },
+  "plugins": [
+    {
+      "name": "sdlc-builder",
+      "source": "./",
+      "description": "SDLC framework cho Claude Code"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# Ghi đè methodology cho dự án bảo trì / sửa lỗi (luật áp dụng: skills/sdlc-core/gates.md).
+# Khóa exit_criteria là id pha, cho phép glob (qa*, design-*); pha không có trong methodology → bỏ qua.
+#   add: thêm tiêu chí · replace: thay toàn bộ tiêu chí của pha
+# Lưu ý YAML: tiêu chí có dấu ": " phải đặt trong ngoặc kép.
+name: maintenance
+skip: [increment-plan, increment-review]     # sửa lỗi không chia increment; pha loop chạy một lần cho cả phạm vi
+skippable: [design-basic, design-screen, design-detail, design, test-integration]   # sửa nhỏ, không đổi thiết kế → hỏi người dùng
+
+exit_criteria:
+  plan:
+    replace:
+      - Mỗi BUG có hiện tượng, bước tái hiện, môi trường, kết quả mong đợi, mức độ (docs/issues/BUG-xxx.md)
+      - Kết quả tái hiện đã ghi (tái hiện được, hoặc không kèm lý do và thông tin còn thiếu)
+      - Vùng ảnh hưởng đã xác định (module, màn hình, API, dữ liệu)
+      - Câu hỏi của pha trong docs/questions/ không còn open (answered / closed, hoặc deferred kèm người chịu trách nhiệm và hạn)
+  "design*":
+    replace:
+      - Thay đổi thiết kế ghi rõ trước / sau, liên kết BUG-xxx
+      - Sửa tài liệu đã duyệt đều qua CR
+      - Không mâu thuẫn với phần thiết kế không đổi
+  "qa*":
+    replace:
+      - Mỗi BUG có test tái hiện, fail trên code hiện tại
+      - Có test regression cho vùng ảnh hưởng
+      - Test case có bước, dữ liệu, kết quả mong đợi rõ ràng
+  implement:
+    add:
+      - Root cause và cách sửa ghi trong docs/issues/BUG-xxx.md; sửa ở chỗ gốc, không vá triệu chứng
+      - Test tái hiện giờ pass
+  release:
+    replace:
+      - Release note liệt kê BUG đã sửa và ảnh hưởng tới người dùng
+      - Có cách triển khai và rollback đã được người phụ trách vận hành xác nhận
+      - Không còn BUG critical/major mở do thay đổi này

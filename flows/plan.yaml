@@ -1,0 +1,82 @@
+command: plan
+description: Pha yêu cầu — tài liệu yêu cầu, kế hoạch dự án, câu hỏi; hybrid — chia increment
+args:
+  source: đường dẫn file / link ticket / mô tả yêu cầu
+  increments: "`increments` → chỉ chia increment (hybrid, sau khi thiết kế cơ bản đã duyệt)"
+
+steps:
+  - id: open
+    say: Thủ tục mở đầu — đọc profile / config / state, tra memory
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, related_memory]
+    mode: required
+
+  - id: split-increments
+    say: Chia REQ / BD thành increment INC-xx, người dùng xác nhận
+    uses: [self#4b., template:iteration/increment-plan.md]
+    condition: "args.increments && profile.methodology == hybrid"
+    writes: [docs/iterations/increment-plan.md, docs/iterations/INC-xx/]
+    confirm: true
+    mode: required
+
+  - id: collect-input
+    say: Thu thập yêu cầu thô (file, ticket qua MCP, mô tả)
+    uses: [self#1., ask]
+    condition: "!args.increments"
+    output: [raw_requirements]
+    mode: required
+
+  - id: project-type-prep
+    say: Việc đặc thù — feature → phân tích ảnh hưởng; maintenance → tiếp nhận bug; migration → inventory + mapping
+    uses: [self#2., ref:sdlc-core/codebase-analysis.md, agent:codebase-analyst]
+    condition: "!args.increments && profile.project_type != greenfield"
+    output: [impact_or_inventory]
+    mode: required
+
+  - id: write-requirements
+    say: Viết SRS (REQ-xxx, màn hình dự kiến) + project plan; câu hỏi vào docs/questions/
+    uses: [self#3., agent:requirements-analyst, template:requirements/srs.md, template:requirements/project-plan.md,
+           ref:sdlc-core/doc-writing.md, ref:sdlc-core/questions.md]
+    condition: "!args.increments"
+    writes: [docs/01-requirements/srs.md, docs/01-requirements/project-plan.md, docs/questions/]
+    mode: required
+    on_fail:                          # hook health check tài liệu (tự sửa trong agent) đã hết lượt
+      uses: agent:advisor
+      max_retries: 1
+      then: ask
+
+  - id: health-check
+    say: Hook kiểm tra cấu trúc tài liệu (placeholder, ID trùng, Q&A) — agent tự sửa tối đa 3 lần
+    uses: hook:health-check
+    mode: required
+
+  - id: questions
+    say: Liệt kê câu hỏi open — trả lời ngay / gửi khách hàng / hoãn
+    uses: [self#4., ref:sdlc-core/questions.md, ask]
+    mode: required
+
+  - id: close
+    say: Thủ tục kết thúc — state, ma trận truy vết (mỗi REQ một dòng), đề xuất ghi memory
+    uses: [self#5., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
+    mode: required
+
+  - id: review
+    say: Gate — review pha vừa làm (plan, hoặc increment-plan khi args.increments) + tự sửa → duyệt
+    uses: command:review {{phase}}
+    condition: "không còn câu hỏi open của pha trong docs/questions/ — còn → dừng ở in-review, liệt kê câu hỏi, nhắc chạy /sdlc-builder:review {{phase}} sau khi có trả lời"
+    on_fail:
+      uses: agent:requirements-analyst
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Pha yêu cầu: {{req_count}} REQ, {{open_questions}} câu hỏi open.
+    Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
+
+on_error:
+  max_retries: 3
+  message: "{{report}}\n⚠️ {{failed_step}}: {{error}} — đã tự sửa {{retries}} lần, cần bạn quyết định."

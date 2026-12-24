@@ -1,0 +1,32 @@
+# Agile: lặp theo sprint. Mỗi vòng đi qua đủ các pha ở mức nhẹ, phạm vi là các story của sprint.
+name: agile
+traceability: recommended
+iterative: true                   # hết vòng → iteration + 1 (xem skills/sdlc-core/gates.md)
+
+phases:
+  - id: plan
+    command: plan
+    outputs: [docs/backlog/, docs/sprints/]   # backlog + sprint plan của vòng hiện tại
+
+  - id: design
+    command: design
+    requires: [plan]
+    outputs: [docs/design/]
+
+  - id: qa
+    command: qa acceptance
+    requires: [plan]                           # test theo acceptance criteria, làm song song design
+    outputs: [test-design/acceptance/]
+
+  - id: implement
+    command: implement
+    requires: [design, qa]
+
+  - id: test
+    command: test
+    requires: [implement]
+
+  - id: release
+    command: release
+    requires: [test]
+    outputs: [docs/sprints/]                   # sprint review + release note

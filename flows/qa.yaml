@@ -1,0 +1,63 @@
+command: qa
+description: Thiết kế test — test plan, test case UT (nhóm A script / B UI script / C thủ công / D monkey) / IT (scenario) / ST / UAT, test script; không chạy test
+args:
+  level: plan | unit | integration | system | acceptance (mặc định theo pha hiện tại)
+  scope: REQ / BD / DD (hybrid unit = một increment, mặc định current_increment)
+
+steps:
+  - id: open
+    say: Thủ tục mở đầu — gate thiết kế tương ứng đã duyệt, tra memory (pitfall, BUG cũ)
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, related_memory]
+    mode: required
+
+  - id: level
+    say: Xác định mức test, đầu vào, nơi ghi
+    uses: self#1.
+    output: [levels, inputs, out_dir]
+    mode: required
+
+  - id: sources
+    say: Gom nguồn bổ sung — check spec, hạng mục màn hình, permission-matrix, pitfall, impact-analysis
+    uses: self#2.
+    output: [extra_sources]
+    mode: required
+
+  - id: design-tests
+    say: Viết test case theo template của mức (+ test script nhóm A, UI script nhóm B bằng config.test.ui_tool có chụp evidence); cột kết quả để trống
+    uses: [self#3., agent:qa-engineer, template:test/test-plan.md, template:test/test-spec-ut.md,
+           template:test/test-spec-it.md, template:test/test-spec.md, ref:sdlc-core/doc-writing.md]
+    loop: levels
+    writes: ["{{out_dir}}", "<thư mục test của source> (test script nhóm A, UI script nhóm B)"]
+    mode: required
+
+  - id: health-check
+    say: Hook kiểm tra tài liệu test — tự sửa tối đa 3 lần
+    uses: hook:health-check
+    mode: required
+
+  - id: close
+    say: Thủ tục kết thúc — state, ma trận truy vết (test ID), REQ / BD / DD chưa có test
+    uses: [self#4., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
+    mode: required
+
+  - id: review
+    say: Gate — review + tự sửa (tối đa review.max_rounds) → duyệt
+    uses: command:review qa
+    condition: "không còn câu hỏi open của pha trong docs/questions/ — còn → dừng ở in-review, liệt kê câu hỏi, nhắc chạy /sdlc-builder:review {{phase}} sau khi có trả lời"
+    on_fail:
+      uses: agent:qa-engineer
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Test design {{levels}}: {{case_count}} case ({{gap_count}} mục chưa có test).
+    Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
+
+on_error:
+  max_retries: 3
+  message: "{{report}}\n⚠️ {{failed_step}}: {{error}} — đã tự sửa {{retries}} lần, cần bạn quyết định."

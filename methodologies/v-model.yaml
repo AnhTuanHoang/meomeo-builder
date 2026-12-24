@@ -1,0 +1,62 @@
+# V-Model: mỗi mức thiết kế ghép cặp với một mức test. Test design (qa) làm ngay sau mức thiết kế tương ứng.
+name: v-model
+traceability: required
+iterative: false
+
+phases:
+  - id: plan
+    command: plan
+    outputs: [docs/01-requirements/]
+    pairs_with: qa-acceptance
+
+  - id: design-basic
+    command: design basic
+    requires: [plan]
+    outputs: [docs/02-basic-design/]
+    pairs_with: qa-system
+
+  - id: design-detail
+    command: design detail
+    requires: [design-basic]
+    outputs: [docs/03-detail-design/, docs/04-module-design/]
+    pairs_with: qa-integration
+
+  - id: qa-acceptance
+    command: qa acceptance
+    requires: [plan]
+    outputs: [test-design/01-acceptance-test/]
+  - id: qa-system
+    command: qa system
+    requires: [design-basic]
+    outputs: [test-design/02-system-test/]
+  - id: qa-integration
+    command: qa integration
+    requires: [design-detail]
+    outputs: [test-design/03-integration-test/]
+  - id: qa-unit
+    command: qa unit
+    requires: [design-detail]
+    outputs: [test-design/04-unit-test/]
+
+  - id: implement
+    command: implement
+    requires: [design-detail, qa-unit]
+
+  # Nhánh phải của chữ V: test từ dưới lên
+  - id: test-unit
+    command: test unit
+    requires: [implement]
+  - id: test-integration
+    command: test integration
+    requires: [test-unit]
+  - id: test-system
+    command: test system
+    requires: [test-integration]
+  - id: test-acceptance
+    command: test acceptance
+    requires: [test-system]
+
+  - id: release
+    command: release
+    requires: [test-acceptance]
+    outputs: [docs/05-release/]

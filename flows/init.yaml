@@ -1,0 +1,99 @@
+command: init
+description: Khởi tạo dự án — khung thư mục, profile, config, state, locks, memory, CLAUDE.md, settings
+args:
+  methodology: waterfall | hybrid | v-model | agile (bỏ qua câu hỏi nếu đã có)
+  project_type: greenfield | feature | maintenance | migration | mvp
+  lang: vi | en | ja | ... — ngôn ngữ hỏi đáp (bỏ qua câu hỏi nếu đã có)
+
+steps:
+  - id: ask-language
+    say: Hỏi ngôn ngữ hỏi đáp (câu hỏi song ngữ, hỏi riêng, đầu tiên) — các bước sau dùng ngôn ngữ này
+    uses: [self#Bước 0, ask]
+    condition: "args.lang còn thiếu"
+    output: [language]
+    mode: required
+
+  - id: check-existing
+    say: Kiểm tra dự án đã init chưa, repo đã có code chưa
+    uses: self#Bước 1
+    output: [existing_profile, has_code]
+    mode: required
+
+  - id: ask-methodology
+    say: Hỏi methodology và loại dự án (một lần)
+    uses: [self#Bước 2, ask]
+    condition: "args.methodology hoặc args.project_type còn thiếu"
+    output: [methodology, project_type]
+    mode: required
+
+  - id: detect-stack
+    say: Phát hiện stack và lệnh build / test / lint (kể cả test_changed, lint_changed), công cụ test UI có sẵn
+    uses: [self#3a, ref:sdlc-core/stack-detect.md]
+    condition: "has_code == true"
+    output: [stack, test_ui_tool]
+    mode: required
+
+  - id: ask-stack
+    say: Hỏi stack dự kiến, công cụ thiết kế giao diện (Figma / Penpot?), công cụ test UI (mặc định Playwright)
+    uses: [self#3b, ask]
+    condition: "has_code == false"
+    output: [stack, ui, test_ui_tool]
+    mode: required
+
+  - id: propose-layout
+    say: Ghép khung thư mục theo methodology × loại dự án × stack, người dùng xác nhận
+    uses: [self#Bước 4, ref:init/layouts.md]
+    output: [layout]
+    confirm: true
+    mode: required
+
+  - id: create-files
+    say: Tạo thư mục, profile, config, state, locks.json, memory (DEC-001)
+    uses: [self#Bước 5, ref:sdlc-core/state.md, ref:memory/formats.md]
+    writes: [.sdlc/profile.yaml, .sdlc/config.yaml, .sdlc/state.yaml, .sdlc/locks.json, .sdlc/memory/, .gitignore]
+    mode: required
+
+  - id: scaffold-source
+    say: Repo chưa có code → chạy lệnh scaffold chính thức, cài dependency, build + test thử một lần
+    uses: [self#Bước 5c, ref:sdlc-core/stack-detect.md]
+    condition: "has_code == false"
+    writes: ["{{profile.paths.source}}/", .sdlc/profile.yaml]
+    mode: required
+
+  - id: system-overview
+    say: Repo đã có code → hỏi có lập hiện trạng hệ thống ngay không
+    uses: [self#Bước 5b, ask, ref:sdlc-core/codebase-analysis.md, agent:codebase-analyst]
+    condition: "has_code == true && project_type != greenfield"
+    writes: ["{{profile.paths.docs}}/system-overview/"]
+    mode: optional
+
+  - id: claude-md
+    say: Thêm / cập nhật mục SDLC trong CLAUDE.md
+    uses: [self#Bước 6, ref:init/CLAUDE.template.md]
+    writes: [CLAUDE.md]
+    confirm: true
+    mode: required
+
+  - id: settings
+    say: Gộp .claude/settings.json — bật plugin, permissions, hook format
+    uses: [self#Bước 7, ref:init/settings.template.json]
+    writes: [.claude/settings.json]
+    confirm: true
+    mode: required
+
+  - id: report
+    say: Báo cáo file đã tạo, mục còn trống
+    uses: self#Bước 8
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Đã khởi tạo {{methodology}} / {{project_type}}.
+    Xem quy trình: /sdlc-builder:status flow · Bắt đầu: /sdlc-builder:plan <file yêu cầu>
+    Hệ thống đã có code và tài liệu cũ: /sdlc-builder:adopt trước khi plan.
+    Nhớ commit .claude/settings.json và .sdlc/ (trừ .sdlc/state/).
+
+on_error:
+  max_retries: 1
+  message: "{{report}}\n⚠️ Init dừng ở bước {{failed_step}}: {{error}}. Chưa ghi đè file nào đã có."

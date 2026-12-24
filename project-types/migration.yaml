@@ -1,0 +1,26 @@
+# Ghi đè methodology cho dự án chuyển đổi hệ thống / stack (luật áp dụng: skills/sdlc-core/gates.md).
+# Lưu ý YAML: tiêu chí có dấu ": " phải đặt trong ngoặc kép.
+name: migration
+
+exit_criteria:
+  plan:
+    add:
+      - "Có inventory hệ thống cũ (docs/migration/01-inventory/): chức năng, dữ liệu, giao diện ngoài, batch"
+      - Yêu cầu tương đương (as-is = to-be) tách riêng yêu cầu mới; chức năng bỏ đi được khách hàng xác nhận
+  design-basic:
+    add:
+      - Mapping cũ → mới (docs/migration/02-mapping/) bao phủ mọi mục inventory (module, dữ liệu, API)
+      - "Có chiến lược chuyển đổi (docs/migration/03-strategy/): big-bang / strangler, chuyển dữ liệu, tiêu chí rollback"
+  "qa*":
+    add:
+      - Mọi chức năng tương đương có test so sánh kết quả cũ / mới với cùng đầu vào
+      - Có kiểm tra dữ liệu sau chuyển (số bản ghi, tổng kiểm, mẫu đối chiếu)
+  implement:
+    add:
+      - Có characterization test ghi lại hành vi cũ trước khi chuyển
+  test-acceptance:
+    add:
+      - Đã diễn tập chuyển dữ liệu trên bản sao dữ liệu thật; kết quả đối chiếu ghi ở docs/migration/04-verification/
+  release:
+    add:
+      - "Có cutover-plan (thời điểm, thứ tự, chuyển dữ liệu, xác minh sau chuyển); tiêu chí và thời hạn rollback đã được duyệt"

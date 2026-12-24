@@ -1,0 +1,10 @@
+{
+  "name": "sdlc-builder",
+  "version": "0.1.4",
+  "description": "SDLC framework cho Claude Code: Agile / Waterfall / V-Model × greenfield / feature / maintenance / migration × mọi stack.",
+  "author": {
+    "name": "tuanha",
+    "email": "anhtuanhoang0921@gmail.com"
+  },
+  "repository": "https://github.com/AnhTuanHoang/meomeo-builder"
+}

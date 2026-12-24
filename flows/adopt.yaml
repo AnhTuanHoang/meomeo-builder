@@ -1,0 +1,105 @@
+command: adopt
+description: Đưa hệ thống đang chạy vào quy trình — cây source, bản đồ theo stack, kiểm kê, đối chiếu tài liệu với code, kế hoạch xử lý gap, tài liệu hiện trạng, test giữ hành vi, baseline
+args:
+  step: source-tree | map | inventory | reconcile | gap-plan | docs | tests | baseline (mặc định — làm tiếp phần chưa xong trong adoption.md)
+  modules: tên module (mặc định theo độ sâu đã chốt)
+
+steps:
+  - id: open
+    say: Đọc cấu hình, tra memory, đọc adoption.md để biết đang dở ở đâu
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, progress]
+    mode: required
+
+  - id: source-tree
+    say: Lập mô tả cây source — khung bằng script, mở vài file đại diện mỗi thư mục
+    uses: [self#0., ref:implement/SKILL.md#0b., script:source_tree.py, agent:codebase-analyst, template:dev/source-tree.md]
+    condition: "step = source-tree, hoặc step trống và source-tree.md chưa có / cũ hơn commit hiện tại"
+    writes: ["{{profile.paths.docs}}/dev/source-tree.md"]
+    mode: required
+
+  - id: map
+    say: Phát hiện stack; FastAPI / Vue 3 → script có sẵn của plugin, stack khác → tạo .sdlc/scripts/system_map.py cho dự án; chạy, kiểm tra độ đúng
+    uses: [self#1., ref:sdlc-core/stack-detect.md, ref:adopt/extractor.md, script:system_map.py]
+    condition: "step trống hoặc = map"
+    output: [stack, system_map]
+    writes: [.sdlc/scripts/system_map.py, .sdlc/profile.yaml, .sdlc/index/]
+    mode: optional
+
+  - id: inventory
+    say: Kiểm kê tài liệu, test, module; đề xuất độ sâu từng module, người dùng chốt
+    uses: [self#2., ask]
+    condition: "step trống hoặc = inventory; adoption.md chưa chốt độ sâu"
+    output: [modules]
+    writes: ["{{profile.paths.docs}}/system-overview/adoption.md"]
+    confirm: true
+    mode: required
+
+  - id: overview
+    say: Lập hiện trạng hệ thống (mọi module)
+    uses: command:analyze overview
+    condition: "step trống; system-overview/ chưa có overview.md"
+    writes: ["{{profile.paths.docs}}/system-overview/"]
+    mode: required
+
+  - id: reconcile
+    say: Đối chiếu tài liệu cũ với code; chỗ mâu thuẫn thành câu hỏi, người dùng quyết bên nào đúng
+    uses: [self#3., agent:codebase-analyst, ref:sdlc-core/questions.md, ask]
+    condition: "step trống hoặc = reconcile"
+    loop: modules (độ sâu full / basic)
+    parallel: "{{config.orchestration.max_agents}}"
+    writes: ["{{profile.paths.docs}}/system-overview/reconcile/", "{{profile.paths.docs}}/questions/"]
+    mode: required
+
+  - id: gap-plan
+    say: Gom gap từ bản đồ, kiểm kê, đối chiếu thành một danh sách việc; người dùng chốt ưu tiên, người, hạn
+    uses: [self#3b., template:dev/gap-plan.md, ref:sdlc-core/doc-writing.md, ask]
+    condition: "step trống hoặc = gap-plan; adoption.md đã có"
+    writes: ["{{profile.paths.docs}}/system-overview/gap-plan.md"]
+    confirm: true
+    mode: required
+
+  - id: docs
+    say: Lập tài liệu hiện trạng có ID, đánh dấu [as-is]; reviewer đối chiếu với code
+    uses: [self#4., agent:requirements-analyst, agent:designer, agent:reviewer, ref:sdlc-core/doc-writing.md]
+    condition: "step trống hoặc = docs"
+    loop: modules (độ sâu full / basic)
+    writes: ["{{profile.paths.docs}}/"]
+    confirm: true
+    on_fail:
+      uses: agent:designer
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+  - id: tests
+    say: Gắn ID cho test cũ, viết test giữ hành vi hiện tại, chạy phải pass trên code hiện tại
+    uses: [self#5., agent:qa-engineer, agent:tester, ask]
+    condition: "step trống hoặc = tests"
+    loop: modules (độ sâu full / basic)
+    writes: ["{{profile.paths.test_design}}/", "<thư mục test của source>"]
+    mode: required
+
+  - id: baseline
+    say: Hỏi đăng ký tài liệu đã xong làm baseline (phase existing)
+    uses: [self#6., ask, ref:sdlc-core/state.md]
+    condition: "(step trống hoặc = baseline) && module không còn câu hỏi open"
+    writes: [.sdlc/locks.json]
+    confirm: true
+    mode: optional
+
+  - id: close
+    say: Cập nhật adoption.md, trạng thái gap, ma trận truy vết, runs.log
+    uses: [self#7., ref:sdlc-core/traceability.md]
+    writes: ["{{profile.paths.docs}}/system-overview/adoption.md", "{{profile.paths.docs}}/system-overview/gap-plan.md", "{{profile.paths.test_design}}/traceability-matrix.md"]
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Adopt: {{done_modules}} module xong, {{remaining_modules}} còn lại, {{open_questions}} câu hỏi chờ trả lời.
+    Làm tiếp: /sdlc-builder:adopt · Việc mới trên module đã xong: /sdlc-builder:plan
+
+on_error:
+  max_retries: 1
+  message: "{{report}}\n⚠️ Adopt dừng ở bước {{failed_step}}: {{error}}. Chạy lại /sdlc-builder:adopt để làm tiếp."

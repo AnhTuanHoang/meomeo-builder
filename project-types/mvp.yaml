@@ -1,0 +1,16 @@
+# MVP / prototype: chỉ yêu cầu → code (+ unit test). Bỏ design, qa, increment. Luật áp dụng: skills/sdlc-core/gates.md.
+# Bật: `project_type: mvp` trong .sdlc/profile.yaml (đổi lại bất cứ lúc nào). Pha đã skip coi như approved khi xét `requires`.
+name: mvp
+skip: [increment-plan, increment-review, design, design-basic, design-screen, design-detail, qa, qa-unit, qa-integration, qa-system, qa-acceptance, test-integration, test-system, test-acceptance]
+skippable: [release]
+# Review nhẹ: init đặt review.max_rounds: 1 (hoặc gates.require_review: false để bỏ hẳn) trong .sdlc/config.yaml
+
+exit_criteria:
+  plan:
+    replace:
+      - Mỗi REQ có mô tả và tiêu chí chấp nhận kiểm tra được (Must/Should/Could)
+      - Phạm vi MVP ghi rõ cái gì không làm
+      - Câu hỏi của pha trong docs/questions/ không còn open (answered / closed, hoặc deferred kèm người chịu trách nhiệm và hạn)
+  implement:
+    add:
+      - Mỗi REQ Must có ít nhất một test; unit test pass

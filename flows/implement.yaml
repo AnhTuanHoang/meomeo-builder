@@ -1,0 +1,155 @@
+command: implement
+description: Pha lập trình — chia task, code + unit test, health check, review từng task, tự sửa tới khi pass; kết quả UT ghi vào thư mục cá nhân
+args:
+  target: TASK-xxx ... | next | all | breakdown | conventions [update] | source-tree [update] [<thư mục>]
+
+steps:
+  - id: conventions
+    say: Định nghĩa / cập nhật code convention từ cấu hình tool, code mẫu, pack → docs/dev/code-conventions.md (chỉ khi gọi đúng tham số)
+    uses: [self#0a., ref:sdlc-core/packs/README.md, template:dev/code-conventions.md]
+    condition: "args.target == conventions"
+    writes: ["{{profile.paths.docs}}/dev/code-conventions.md"]
+    confirm: true
+    end: true
+    mode: required
+
+  - id: source-tree
+    say: Khung cây thư mục bằng script, mô tả từng thư mục (mở 1–3 file đại diện) → docs/dev/source-tree.md (chỉ khi gọi đúng tham số)
+    uses: [self#0b., script:source_tree.py, agent:codebase-analyst, template:dev/source-tree.md]
+    condition: "args.target == source-tree"
+    writes: ["{{profile.paths.docs}}/dev/source-tree.md"]
+    confirm: true
+    end: true
+    mode: required
+
+  - id: open
+    say: Thủ tục mở đầu — gate design detail + qa unit đã duyệt (mvp thì bỏ qua), tra memory (convention, pitfall)
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, related_memory, tester]
+    mode: required
+
+  - id: breakdown
+    say: Chia task từ DD (một API / màn hình / module mỗi task), người dùng xác nhận
+    uses: self#1.
+    condition: "args.target == breakdown || state.tasks rỗng (trong phạm vi / increment đang xét)"
+    output: [tasks]
+    writes: [.sdlc/state.yaml]
+    confirm: true
+    mode: required
+
+  - id: select
+    say: Chọn task — ID cụ thể / next / all
+    uses: self#2.
+    output: [target_tasks]
+    mode: required
+
+  - id: mark-wip
+    say: Đánh dấu task đang làm
+    uses: ref:sdlc-core/state.md
+    writes: [.sdlc/state.yaml]
+    mode: required
+
+  - id: dependency-graph
+    say: Nhóm task không chung file để chạy song song
+    uses: self#3.
+    condition: "config.breezing.enabled == true && len(target_tasks) > 1"
+    output: [parallel_groups]
+    mode: required
+
+  - id: run-implementers
+    say: Mỗi task một implementer (DD, test case UT, SCR, memory, stack pack, code-conventions, source-tree trong prompt)
+    uses: [self#3., agent:implementer, ref:sdlc-core/packs/README.md]
+    loop: target_tasks
+    parallel: "{{config.breezing.default_parallel if config.breezing.enabled else 1}}"
+    output: [task_results, changed_files]
+    on_error:                         # blocked / health check exhausted (.sdlc/state/health-last.json)
+      uses: agent:advisor
+      max_retries: "{{config.breezing.max_retakes}}"
+      then: ask
+    mode: required
+
+  - id: unit-test
+    say: Hook chạy build + lint + unit test LIÊN QUAN tới file đã sửa; fail → implementer tự sửa (tối đa health_check.max_attempts)
+    uses: [hook:health-check, script:subagent_stop.py]
+    loop: target_tasks
+    input: [".sdlc/state/health-last.json"]
+    mode: required
+
+  - id: record-ut-results
+    say: Ghi kết quả UT vào thư mục CÁ NHÂN — không ghi vào test spec chung
+    uses: [ref:sdlc-core/test-results.md, template:test/test-result.md]
+    loop: target_tasks
+    writes: ["{{profile.paths.test_design}}/test-results/{{tester}}/UT-<tính năng>.md"]
+    mode: required
+
+  - id: task-evidence
+    say: Bằng chứng theo loại task (feature check · bugfix repro fail→pass + root cause · perf baseline/after/target) — máy kiểm, thiếu → giao lại implementer
+    uses: [self#3b., script:gate_check.py, agent:implementer]
+    condition: "task có type"
+    loop: target_tasks
+    mode: required
+
+  - id: review-task
+    say: Review code từng task (DD, test case, check spec); lỗi chặn → implementer sửa → test lại → review lại
+    uses: [self#4., agent:reviewer]
+    condition: "config.implement.review_each_task == true"
+    loop: target_tasks
+    input: [changed_files, design_detail, test_cases]
+    on_fail:
+      uses: [agent:implementer, hook:health-check]
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+  - id: ui-check
+    say: Task giao diện → so code với đặc tả màn hình / bản thiết kế (Figma, Penpot)
+    uses: ref:design/ui.md#check
+    condition: "task có SCR-xxx"
+    loop: target_tasks
+    mode: optional
+
+  - id: needs-design-change
+    say: Agent báo thiết kế sai / thiếu → CR cho DD, quay lại design detail
+    uses: [ref:sdlc-core/SKILL.md#Thủ tục mở đầu, template:common/change-request.md]
+    condition: "task_results có needs-design-change"
+    mode: optional
+
+  - id: formal-record
+    say: Task liên kết DD có mô hình TLA+ → ghi file code vào phạm vi mô hình bao phủ (phát hiện lệch về sau)
+    uses: [self#6., script:formal_sync.py]
+    condition: "task done liên kết DD có models/<tên file DD>.tla"
+    loop: target_tasks
+    mode: optional
+
+  - id: commit
+    say: Commit theo git.* (message có TASK-xxx); không push lên nhánh bảo vệ
+    uses: self#5.
+    condition: "config.git.auto_commit == true && (config.git.commit_on_review_pass != true || review task pass)"
+    mode: optional
+
+  - id: close
+    say: Thủ tục kết thúc — task done, ma trận truy vết (TASK, kết quả UT), đề xuất memory lessons
+    uses: [self#6., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
+    mode: required
+
+  - id: review-phase
+    say: Gate — hết task của pha / increment → review code toàn pha (tự sửa) → duyệt
+    uses: command:review code
+    condition: "mọi task trong phạm vi (pha / increment đang xét) đã done"
+    on_fail:
+      uses: agent:implementer
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Xong {{completed_tasks}} — UT: {{ut_ok}}/{{ut_total}} OK (test-results/{{tester}}/), review: pass.
+    Còn lại: {{remaining_tasks}} → /sdlc-builder:implement next.
+    Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
+
+on_error:
+  max_retries: 3
+  message: "{{report}}\n⚠️ {{failed_step}} ({{task}}): {{error}} — đã tự sửa {{retries}} lần, log: .sdlc/state/health-last.json. Cần bạn quyết định."

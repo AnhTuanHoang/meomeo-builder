@@ -1,0 +1,118 @@
+command: design
+description: Pha thiết kế — cơ bản (kiến trúc, màn hình, DB, API, message, phân quyền), BD theo increment (hybrid), chi tiết (module, hạng mục, check spec, CRUD), ADR
+args:
+  level: basic | screen | detail | ui <spec|import|mockup|tokens|check> (from-figma = import) | model-sync   # screen — chỉ hybrid: BD của một increment; model-sync — mô hình TLA+ lệch so với code
+  scope: INC-xxx / REQ-xxx / SCR-xxx / url (mặc định toàn bộ; hybrid screen / detail = increment theo skills/sdlc-core/gates.md)
+
+steps:
+  - id: open
+    say: Thủ tục mở đầu — gate pha trước, tra memory; hybrid screen / detail → phạm vi một increment (gate tính riêng increment đó)
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, related_memory, scope]
+    mode: required
+
+  - id: model-sync
+    say: Code mà mô hình TLA+ bao phủ đã đổi → đối chiếu diff với hành động / bất biến; khớp → confirm · hành vi đổi có chủ đích → CR + sửa mô hình + tla_check · code trái mô hình → BUG
+    uses: [self#Đồng bộ mô hình, script:formal_sync.py, script:tla_check.py, agent:designer, ask]
+    condition: "level == model-sync"
+    end: true
+    mode: required
+
+  - id: scope
+    say: Xác định cấp thiết kế, REQ trong phạm vi, có bỏ qua được không (maintenance sửa nhỏ)
+    uses: self#1.
+    output: [level, reqs, skip]
+    mode: required
+
+  - id: system-overview
+    say: Dự án có code mà chưa có hiện trạng → lập hiện trạng
+    uses: [ref:sdlc-core/codebase-analysis.md, agent:codebase-analyst]
+    condition: "profile.project_type != greenfield && docs/system-overview/ chưa có"
+    mode: required
+
+  - id: ui
+    say: Giao diện ở phiên chính — import (ui.tool figma / penpot) hoặc spec, rồi tokens; mockup chỉ khi được gọi rõ
+    uses: [self#2., ref:design/ui.md, template:design/screen-spec.md]
+    condition: "level == ui || (hệ thống có UI && (level == screen || (level == basic && profile.methodology != hybrid)))"
+    writes: [docs/02-basic-design/screens/, docs/02-basic-design/design-tokens.md]
+    confirm: true
+    mode: required
+
+  - id: design-basic
+    say: Thiết kế cơ bản — kiến trúc, DB, API, message-list, permission-matrix (hybrid basic = phần nền; screen = BD của increment, chỉ thêm mục vào sổ dùng chung)
+    uses: [self#3., agent:designer, template:design/basic-design.md, template:design/db-design.md,
+           template:design/api-spec.md, template:design/message-list.md, template:design/permission-matrix.md]
+    condition: "level == basic || level == screen"
+    writes: [docs/02-basic-design/]
+    mode: required
+
+  - id: tla-scope
+    say: Chọn DD cần mô hình TLA+ — designer đề xuất từng module (có / không + lý do); formal.tla.confirm → người dùng duyệt danh sách
+    uses: [self#Chọn DD cần mô hình, agent:designer, ask]
+    condition: "level == detail && config.formal.tla.enabled"
+    output: [tla_plan]
+    confirm: "config.formal.tla.confirm == true"
+    mode: required
+
+  - id: design-detail
+    say: Thiết kế chi tiết từng module — hạng mục màn hình, check spec, CRUD, xử lý
+    uses: [self#3., agent:designer, template:design/detail-design.md, template:design/db-design.md]
+    condition: "level == detail"
+    loop: modules
+    writes: [docs/03-detail-design/]
+    mode: required
+
+  - id: model-check
+    say: DD có mô hình TLA+ → TLC kiểm bất biến trong phạm vi khai báo + trạng thái phải đạt được; counterexample → designer sửa DD / mô hình (không nới bất biến)
+    uses: [self#Mô hình TLA+, script:tla_check.py]
+    condition: "level == detail && config.formal.tla.enabled && thư mục models/ của DD trong phạm vi có file .tla"
+    loop: modules
+    writes: ["docs/03-detail-design/models/<module>.result.json", "docs/03-detail-design/models/<module>.report.md", "docs/03-detail-design/models/<module>.chart.mmd"]
+    on_fail:
+      uses: agent:designer
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    on_error:
+      uses: ask
+      max_retries: 1
+      then: ask
+    mode: required
+
+  - id: health-check
+    say: Hook kiểm tra tài liệu (placeholder, ID trùng, Message ID / REQ không tồn tại) — tự sửa tối đa 3 lần
+    uses: hook:health-check
+    condition: "level != ui"
+    mode: required
+
+  - id: adr
+    say: Quyết định kiến trúc → người dùng chọn → ADR + dòng DEC trong decisions.md
+    uses: [self#4., template:design/adr.md, ask, ref:memory/SKILL.md]
+    condition: "agent đề xuất quyết định kiến trúc"
+    writes: [docs/adr/, .sdlc/memory/decisions.md]
+    mode: optional
+
+  - id: close
+    say: Thủ tục kết thúc — state, ma trận truy vết (BD / DD / SCR), đề xuất memory
+    uses: [self#5., ref:sdlc-core/SKILL.md#Thủ tục kết thúc, ref:sdlc-core/traceability.md]
+    writes: [.sdlc/state.yaml, test-design/traceability-matrix.md]
+    mode: required
+
+  - id: review
+    say: Gate — review + tự sửa (tối đa review.max_rounds) → duyệt
+    uses: command:review design
+    condition: "level != ui && không còn câu hỏi open của pha (còn → dừng ở in-review, nhắc chạy /sdlc-builder:review design sau khi có trả lời)"
+    on_fail:
+      uses: agent:designer
+      max_retries: "{{config.review.max_rounds}}"
+      then: ask
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    ✅ Thiết kế {{level}} xong: {{design_ids}}.
+    Bước tiếp: {{next}}   (tính từ methodologies/{{profile.methodology}}.yaml — giống /sdlc-builder:status)
+
+on_error:
+  max_retries: 3
+  message: "{{report}}\n⚠️ {{failed_step}}: {{error}} — đã tự sửa {{retries}} lần, cần bạn quyết định."
