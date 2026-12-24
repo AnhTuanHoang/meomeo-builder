@@ -7,6 +7,8 @@ Plugin dựng và vận hành quy trình phát triển phần mềm theo 3 trụ
 
 ## Cài đặt
 
+> **Cần xin phép trước khi cài, sử dụng, sửa đổi hoặc phát triển dựa trên plugin.** Đây không phải phần mềm nguồn mở — cách xin phép: [LICENSE](LICENSE), mục 4.
+
 Yêu cầu: Claude Code, `git`, Python 3.8+ (lệnh `python3` có trong PATH) cho hook. PyYAML không bắt buộc.
 
 Trong Claude Code:
