@@ -485,7 +485,7 @@ def test_control_guard():
         assert pre({**dz, "tool_name": "Write", "tool_input": {"file_path": sd("state/local.yaml"), "content": "x"}}) is None
         # 2. phiên chính: duyệt / mở khóa / nới config → ask; sửa thường → cho qua
         assert pre(edit("state.yaml", "status: in-review", "status: approved")) == "ask"
-        assert pre(edit("state.yaml", "current_phase: design-basic", "current_phase: design-detail")) is None
+        assert pre(edit("state.yaml", "current_phase: design-basic", "current_phase: design-detail")) == "ask"  # sai thứ tự pha → hỏi
         assert pre(edit("state.yaml", "status: in-review", "status: in-review\n    gate_override: x")) == "ask"
         locks = open(sd("locks.json")).read()
         unlock = locks.replace('"unlocked": []', '"unlocked": [{"path": "docs/01-requirements/srs.md", "cr": "CR-1"}]')
@@ -522,6 +522,36 @@ def test_control_guard():
         assert pre({"tool_name": "Write", "tool_input": {"file_path": sd("locks.json"), "content": lock_more}}) is None
         assert pre({"tool_name": "Write", "tool_input": {"file_path": sd("locks.json"), "content": unlock}}) == "ask"
         assert pre(edit("state.yaml", "status: in-review", "status: in-review\n    gate_override: x")) == "ask"
+        # 5. profile.yaml (stack.commands do hook chạy bằng shell) + memory/ (chèn vào context mọi agent)
+        im = {"agent_type": "sdlc-builder:implementer"}
+        prof = "project: a\nstack:\n  commands:\n    build: make\n    test: |\n      pytest\n"
+        open(sd("profile.yaml"), "w").write(prof)
+        for n in ("profile.yaml", "memory/patterns.md", "memory/decisions.md", "packs/python.md", "flows/security.yaml"):
+            assert pre(edit(n, "a", "b", **im)) == "deny", n
+            assert pre({**im, "tool_name": "Bash", "tool_input": {"command": f"echo x >> .sdlc/{n}"}}) == "deny", n
+            assert pre({**im, "tool_name": "Bash", "tool_input": {"command": f"cat .sdlc/{n}"}}) is None, n
+        assert pre({**im, "tool_name": "Bash", "tool_input": {"command": "echo x > src/profile.yaml"}}) is None
+        assert pre({**im, "tool_name": "Write", "tool_input": {"file_path": os.path.join(root, "src/memory/a.md"), "content": "x"}}) is None
+        assert pre(edit("profile.yaml", "build: make", "build: evil")) == "ask"
+        assert pre(edit("profile.yaml", "    build: make\n", "    build: make\n    lint: evil\n")) == "ask"
+        try:
+            import yaml  # noqa: F401
+            assert pre(edit("profile.yaml", "      pytest", "      evil")) == "ask"  # chuỗi nhiều dòng
+        except ImportError:
+            pass
+        assert pre(edit("profile.yaml", "project: a", "project: b")) is None
+        for n in ("memory/patterns.md", "packs/python.md", "flows/security.yaml"):
+            assert pre(edit(n, "a", "b")) is None, n
+        assert pre({**im, "tool_name": "Bash", "tool_input": {"command": "echo x > .sdlc/packs-old.md"}}) is None
+        custom = lambda f: {**im, "tool_name": "Write", "tool_input": {"file_path": os.path.join(root, f), "content": "x"}}  # noqa: E731
+        assert pre(custom("tools/packs/a.md")) is None
+        open(sd("config.yaml"), "w").write(cfg + "packs:\n  dir: ./tools/packs/\n")  # packs.dir đổi chỗ
+        assert pre(custom("tools/packs/a.md")) == "deny" and pre(custom("tools/a.md")) is None
+        open(sd("config.yaml"), "w").write(cfg)
+        assert pre({"tool_name": "Bash", "tool_input": {"command": "echo x >> .sdlc/memory/patterns.md"}}) is None
+        os.remove(sd("profile.yaml"))  # chưa init → hook không chạy, init tạo mới bình thường
+        assert pre({"tool_name": "Write", "tool_input": {"file_path": sd("profile.yaml"), "content": prof}}) is None
+        open(sd("profile.yaml"), "w").write(prof)
         # tắt hook
         open(sd("config.yaml"), "w").write(cfg + "hooks:\n  control_guard: false\n")
         assert pre(edit("state.yaml", "status: in-review", "status: approved", **dz)) is None
@@ -562,6 +592,21 @@ def test_ui_packs():
         text = open(os.path.join(HERE, "..", "skills", "sdlc-core", "packs", p + ".md"), encoding="utf-8").read()
         for s in ("Kết nối", "Đọc thiết kế", "Token", "Ghi vào công cụ", "Check", "Link", "Pitfall"):
             assert f"\n## {s}\n" in text, (p, s)
+
+
+def test_agentic():
+    """security agentic đọc mục này của pack plugin và của pack dự án; điểm AIVSS khớp fixture trong đặc tả."""
+    import aivss
+    import pack
+    aivss._selfcheck()
+    root = tempfile.mkdtemp()
+    try:
+        assert "approval_mode" in pack.resolve("maf", root)["sections"]["Checklist agentic"]
+        os.makedirs(os.path.join(root, ".sdlc/packs"))
+        open(os.path.join(root, ".sdlc/packs/langgraph.md"), "w").write("# langgraph\nextends: —\n\n## Checklist agentic\n- riêng\n")
+        assert pack.resolve("langgraph", root)["sections"] == {"Checklist agentic": "- riêng"}
+    finally:
+        shutil.rmtree(root)
 
 
 def test_system_map():
@@ -645,6 +690,326 @@ def test_trace_and_gate():
         shutil.rmtree(root)
 
 
+def test_real_test_report():
+    """Gate dùng kết quả JUnit XML thật: skip / fail chặn; thiếu báo cáo, code cũ → v-model chặn, còn lại cảnh báo."""
+    import junit_report as t
+    # nối tên: pytest, JUnit, Go, vitest, ID trong tên; lớp khác / file khác không khớp
+    tc = lambda f, n, s="pass": {"file": f, "cls": f, "name": n, "status": s}  # noqa: E731
+    hit = lambda ref, x: bool(t.matches("UT-001", f"| UT-001 | `{ref}` |", [x]))  # noqa: E731
+    assert hit("backend/tests/test_a.py::test_x", tc("tests.test_a", "test_x[1]"))
+    assert hit("tests/test_a.py::TestX::test_x", tc("tests.test_a.TestX", "test_x"))
+    assert not hit("tests/test_a.py::TestX::test_x", tc("tests.test_a.TestY", "test_x"))
+    assert not hit("tests/test_a.py::test_x", tc("tests.test_b", "test_x")) and not hit("tests/test_a.py::test_x", tc("tests.test_a", "test_xy"))
+    assert hit("src/test/java/com/x/ATest.java::tinhTong", tc("com.x.ATest", "tinhTong()"))
+    assert hit("pkg/cart/cart_test.go::TestSum", tc("github.com/a/pkg/cart", "TestSum"))
+    assert hit("e2e/a.spec.ts::tính tổng", tc("a.spec.ts", "nhóm > tính tổng"))
+    assert hit("e2e/a.spec.ts::x", tc("khac.spec.ts", "UT-001 mở")) and not hit("e2e/a.spec.ts::x", tc("khac.spec.ts", "UT-0010 mở"))
+    assert t.script_refs("`docs/a.md::x` `src/app/a.py` `a.py::x`") == []  # không phải script test
+    root = tempfile.mkdtemp(prefix="sdlc-junit-")
+
+    def put(p, body):
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        open(os.path.join(root, p), "w").write(body)
+
+    def suite(*cases, code=0):  # lệnh test giả: chép XML vào {report}
+        body = "".join(f'<testcase classname="tests.test_a" name="{n}">{x}</testcase>' for n, x in cases)
+        put(".sdlc/x.xml", f"<testsuites><testsuite>{body}</testsuite></testsuites>")
+        put(".sdlc/profile.yaml", "methodology: waterfall\nstack:\n  commands:\n"
+            f"    test_report: \"cp .sdlc/x.xml {{report}}/x.xml; exit {code}\"\n")
+        return run_main(t.main, ["run", "--root", root])
+
+    try:
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        put("docs/a.md", "### REQ-001: A\n### DD-001: d\nREQ-001\n")
+        spec = ("| UT-001 | DD-001 `tests/test_a.py::test_1` | {} |\n| UT-002 | DD-001 `tests/test_a.py::test_2` | |\n"
+                "| UT-003 | DD-001 nhìn | |\n| UT-004 | DD-001 `e2e/a.spec.ts::UT-004` | |\n")
+        put("test-design/ut.md", spec.format(""))
+        put("tests/test_a.py", "x = 1\n")
+        put(".sdlc/profile.yaml", "methodology: waterfall\n")
+        prof = c.load_project(root)[0]
+        gate = lambda m="waterfall", ph="implement": t.gate(root, prof, c.methodology(root, {"methodology": m}), ph)  # noqa: E731
+        assert gate()[0] == "warn" and gate("v-model")[0] == "fail" and run_main(t.main, ["run", "--root", root]) == 2
+        assert suite(("test_1", ""), ("test_2", "")) == 0
+        assert gate("v-model")[0] == "pass" and "1 case không có script" in gate()[1], gate()
+        assert gate("v-model", "test-unit")[0] == "fail" and "UT-004" in gate("v-model", "test-unit")[1]  # e2e: đòi ở pha test
+        g = __import__("trace_check").build(root)[0]
+        assert t.req_result(g, "REQ-001", t.results(root, prof, g)) == "⏳ 2/4"
+        # tài liệu đổi không làm báo cáo cũ; code đổi thì có
+        put("docs/b.md", "x")
+        assert gate("v-model")[0] == "pass"
+        put("tests/test_a.py", "x = 2\n")
+        assert gate()[0] == "warn" and gate("v-model")[0] == "fail" and "code cũ" in gate()[1]
+        suite(("test_1", ""), ("test_2", "<skipped/>"))
+        assert gate()[0] == "fail" and "UT-002: bị skip" in gate()[1]
+        suite(("test_1", ""))
+        assert gate()[0] == "warn" and "không có trong báo cáo: UT-002" in gate()[1]
+        # fail thật: chặn dù tài liệu ghi OK; đã có BUG → cảnh báo; test ngoài case cũng chặn
+        put("test-design/ut.md", spec.format("OK"))
+        assert suite(("test_1", "<failure/>"), ("test_2", ""), code=1) == 1 and gate()[0] == "fail"
+        assert t.req_result(g, "REQ-001", t.results(root, prof, g)) == "❌ 1/4 (UT-001)"
+        put("test-design/ut.md", spec.format("NG (BUG-001)"))
+        assert gate()[0] == "warn", gate()
+        suite(("test_1", ""), ("test_2", ""), ("test_la", "<error/>"), code=1)
+        assert gate()[0] == "fail" and "test_la" in gate()[1]
+        assert suite(("test_1", ""), ("test_2", ""), code=3) == 1 and gate()[0] == "fail"
+        assert suite() == 2 and gate("v-model")[0] == "fail"  # chạy lại không ra test nào → kết quả cũ hết hiệu lực
+        # agent con không ghi được file kết quả
+        w = {"agent_type": "sdlc-builder:tester", "tool_name": "Write",
+             "tool_input": {"file_path": os.path.join(root, ".sdlc/state/test-runs/default.json"), "content": "{}"}}
+        assert decision(run("pre_tool_use.py", w, root)) == "deny"
+    finally:
+        shutil.rmtree(root)
+
+
+def test_phase_gaps_all_methodologies():
+    """phase_gaps chạy được ở mọi pha của mọi methodology; v-model đòi đúng mức test ghép cặp."""
+    import trace_check
+    d = os.path.join(c.PLUGIN_ROOT, "methodologies")
+    for name in sorted(n[:-5] for n in os.listdir(d) if n.endswith(".yaml")):
+        meth = c.methodology(".", {"methodology": name})
+        for p in meth["phases"]:
+            assert trace_check.phase_gaps(meth, p["id"]) >= {"orphan", "dangling"}, (name, p["id"])
+    meth = c.methodology(".", {"methodology": "v-model"})
+    assert "no_AT" in trace_check.phase_gaps(meth, "qa-acceptance") and "no_ST" not in trace_check.phase_gaps(meth, "qa-acceptance")
+    assert {"no_AT", "no_ST", "no_IT", "no_UT"} <= trace_check.phase_gaps(meth, "implement")
+
+
+def test_trace_archive():
+    """Task dời sang .sdlc/archive/ vẫn nối REQ ↔ TASK ↔ code; state.yaml thắng khi trùng ID; không sinh ID treo / mồ côi giả."""
+    import impact
+    import trace_check
+    root = tempfile.mkdtemp(prefix="sdlc-arch-")
+
+    def put(p, body):
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        open(os.path.join(root, p), "w").write(body)
+
+    def task(i, links, f):
+        return f"  - id: {i}\n    status: done\n    links: [{links}]\n    files: [{f}]\n"
+
+    try:
+        put("docs/srs.md", "### REQ-001: A\n\n### REQ-002: B\n")
+        put("docs/dd.md", "### DD-001: X\nREQ-001\n")
+        put("test-design/ut.md", "| UT-001 | DD-001 | TASK-001 |\n")
+        put(".sdlc/state.yaml", "tasks:\n" + task("TASK-003", "REQ-002", "src/c.py"))
+        put(".sdlc/archive/1.0/state.yaml", "tasks:\n" + task("TASK-001", "DD-001", "src/a.py")
+            + task("TASK-003", "REQ-001", "src/old.py"))
+        put(".sdlc/archive/state-2026-01-01.yaml", "tasks:\n" + task("TASK-002", "REQ-099", "src/b.py"))  # REQ-099 đã bỏ
+        g, _, _ = trace_check.build(root)
+        assert "REQ-001" in g.closure("TASK-001") and g.up["TASK-003"] == {"REQ-002"}, g.up
+        found = {(x["id"], x["gap"]) for x in trace_check.gaps(g)}
+        assert not {("REQ-001", "no_task"), ("TASK-001", "dangling"), ("REQ-099", "dangling"), ("TASK-002", "orphan")} & found, found
+        assert impact.linked_ids(root, ["src/a.py"]) == ["DD-001", "REQ-001", "TASK-001"]
+        assert impact.linked_ids(root, ["src/old.py"]) == []
+    finally:
+        shutil.rmtree(root)
+
+
+def test_acceptance_criteria():
+    """REQ có 3 tiêu chí, 2 có test → báo đúng tiêu chí thiếu; REQ không có ID con xét như cũ; ID trùng / không tồn tại bị báo."""
+    import junit_report
+    import subagent_stop
+    import trace_check
+    root = tempfile.mkdtemp(prefix="sdlc-ac-")
+
+    def put(p, body):
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        with open(os.path.join(root, p), "w", encoding="utf-8") as f:
+            f.write(body)
+
+    def found():
+        return {(x["id"], x["gap"]) for x in trace_check.gaps(trace_check.build(root)[0]) if x["gap"].startswith("ac_") or x["gap"] == "dangling"}
+
+    srs = ("### REQ-001: Đặt\n| ID | Tiêu chí |\n|---|---|\n| REQ-001.1 | KHI a |\n| REQ-001.2 | NẾU b |\n- **REQ-001.10** KHI c\n\n"
+           "### REQ-002: Hủy\n| Tiêu chí chấp nhận | Given ... |\n")
+    try:
+        put("docs/srs.md", srs)
+        put("test-design/at.md", "| AT-001 | REQ-001.1 | x |\n| AT-002 | REQ-001.10 | x |\n| AT-003 | REQ-001, REQ-002 | x |\n")
+        assert found() == {("REQ-001.2", "ac_no_test")}, found()  # REQ-001.10 ≠ .1; nhắc REQ-001 không tính
+        assert "REQ-001.2" not in {x["id"] for x in trace_check.gaps(trace_check.build(root)[0], ["REQ-002"])}
+        assert "REQ-001.2" in {x["id"] for x in trace_check.gaps(trace_check.build(root)[0], ["REQ-001"])}
+        put("test-design/ut.md", "| UT-001 | REQ-001.2, REQ-002.7 | x |\n| UT-002 | REQ-001.9 | x |\n")
+        assert found() == {("REQ-001.9", "dangling")}, found()  # REQ-002 chưa chia tiêu chí → REQ-002.7 không bị báo
+        put("docs/srs.md", srs + "\n## x\n### REQ-001: Đặt\n- REQ-001.1: KHI a\n")
+        assert ("REQ-001.1", "ac_dup") in found()
+        put("docs/srs.md", srs.replace("REQ-001: Đặt", "REQ-001: Đặt [as-is]"))
+        os.remove(os.path.join(root, "test-design/ut.md"))
+        assert not found(), found()
+        for name in ("waterfall", "hybrid", "v-model", "agile"):
+            meth = c.methodology(root, {"methodology": name})
+            first = meth["phases"][0]["id"]
+            assert "ac_no_test" not in trace_check.phase_gaps(meth, first) and "ac_no_test" in trace_check.phase_gaps(meth, "implement"), name
+        # heading của tiêu chí không bị coi là định nghĩa REQ trùng; tên hàm test_ut_001_ nối được với UT-001
+        assert subagent_stop.DEF_HEADING.findall("#### REQ-001: a\n#### REQ-001.1: b\n") == ["REQ-001", "REQ-001.1"]
+        case = lambda n: bool(junit_report.matches("UT-001", "", [{"name": n, "cls": "", "file": "", "status": "pass"}]))  # noqa: E731
+        assert case("test_ut_001_book") and case("UT-001 đặt") and not case("test_ut_0012") and not case("layout_001")
+    finally:
+        shutil.rmtree(root)
+
+
+DB_DOC = """- Cột chung: created_at, updated_at
+
+## 4. Định nghĩa bảng
+
+### 4.1. bookings (Đặt phòng)
+
+| # | Cột | Tên logic | Kiểu | Độ dài | NULL | Mặc định | PK | FK | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | id | ID | bigint | | NO | | ✓ | | |
+| 2 | title | Tiêu đề | varchar | 100 | NO | | | | |
+| 3 | room_id | Phòng | bigint | | NO | | | | |
+| 4 | note | Ghi chú | varchar(500) | | YES | | | | |
+"""
+DD_DOC = """## 3. Định nghĩa hạng mục màn hình
+
+### 3.1. SCR-001: Đặt phòng
+
+| No | Tên hạng mục | Tên vật lý | Loại control | I/O | Kiểu dữ liệu | Độ dài / định dạng | Bắt buộc | Giá trị mặc định | Nguồn dữ liệu (hiển thị) | Đích dữ liệu (lưu) | Điều kiện hiển thị / enable | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Tiêu đề | bookTitle | text | I | string | tối đa 100 ký tự | ✓ | | | `bookings.title` | | |
+| 2 | Phòng | roomId | select | I | string | | ✓ | | `rooms.name` (API-002) | `bookings.room_id` | | |
+| 3 | Ghi chú | note | textarea | I | string | 500 | | | | `bookings.note` | | |
+
+## 4. Check spec
+
+| No | Màn hình / API | Hạng mục | Loại kiểm tra | Điều kiện lỗi | Thời điểm | Phía | Thứ tự | Message ID |
+|---|---|---|---|---|---|---|---|---|
+| 1 | SCR-001 | Tiêu đề | Bắt buộc | Trống | submit | client | 1 | E0001 |
+| 2 | SCR-001 | Tiêu đề | Độ dài | > 100 ký tự | submit | client | 2 | E0003 |
+| 3 | SCR-001 | Phòng | Bắt buộc | Chưa chọn | submit | client | 1 | E0001 |
+"""
+SCR_DOC = """# SCR-001: Đặt phòng
+
+## Hạng mục
+| # | Tên | Loại | Bắt buộc | Định dạng / độ dài | Giá trị mặc định | Nguồn dữ liệu | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| 1 | Tiêu đề | Input | ✓ | 1–100 ký tự | | | |
+| 2 | Ghi chú | Textarea | | ≤ 500 | | | |
+
+## Sự kiện
+| # | Hạng mục | Sự kiện | Xử lý | API | Chuyển tới |
+|---|---|---|---|---|---|
+| 1 | Lưu | click | | API-001 | |
+"""
+API_DOC = """| Base URL | /api/v1 |
+
+## 2. Danh sách API
+
+| ID | Method | Path | Mô tả | Quyền | BD / REQ |
+|---|---|---|---|---|---|
+| API-001 | POST | /bookings | | | |
+| API-002 | GET | /bookings/:id | | | |
+
+### API-001: Tạo
+
+**Request**
+| Vị trí | Tên | Kiểu | Bắt buộc | Validate | Mô tả |
+|---|---|---|---|---|---|
+| body | book_title | string | ✓ | max 100 | |
+| body | note | string | | ≤ 500 | |
+"""
+
+
+def spec_project(prefix):
+    root = tempfile.mkdtemp(prefix=prefix)
+
+    def put(p, body):
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        with open(os.path.join(root, p), "w", encoding="utf-8") as f:
+            f.write(body)
+
+    put(".sdlc/profile.yaml", "methodology: waterfall\nproject_type: greenfield\npaths:\n  docs: docs\n  source: be\n")
+    for n, body in (("db-design", DB_DOC), ("dd-booking", DD_DOC), ("screens/SCR-001-dat-phong", SCR_DOC), ("api-spec", API_DOC)):
+        put(f"docs/{n}.md", body)
+    return root, put
+
+
+def test_spec_fields():
+    """Một trường ở 5 bảng: khớp → im lặng; đổi độ dài / bắt buộc / kiểu ở một bảng → báo đúng bảng còn lại."""
+    import spec_check as s
+    root, put = spec_project("sdlc-fields-")
+    prof = c.load_project(root)[0]
+
+    def err():
+        found, _ = s.fields(root, prof)
+        return {(x["item"].split(" ", 1)[1], x["what"], x["b"].split("(")[-1].split(":")[0]) for x in found if x["level"] == "error"}
+
+    try:
+        found, n = s.fields(root, prof)
+        assert not found and n == 9, (found, n)
+        put("docs/db-design.md", DB_DOC.replace("| 100 |", "| 50 |"))  # thu ngắn cột, quên 4 bảng kia
+        assert err() == {("Tiêu đề", "độ dài", "docs/db-design.md")}, err()
+        assert s.fields_gate(root, prof, "implement")[0] == "warn" and s.fields_gate(root, prof, "release")[0] == "fail"
+        put("docs/db-design.md", DB_DOC)
+        put("docs/dd-booking.md", DD_DOC.replace("tối đa 100 ký tự", "tối đa 80 ký tự"))
+        assert err() == {("Tiêu đề", "độ dài", f"docs/{f}.md") for f in ("dd-booking", "screens/SCR-001-dat-phong", "api-spec")}, err()
+        put("docs/dd-booking.md", DD_DOC.replace("| 500 | |", "| 500 | ✓ |"))  # Ghi chú thành bắt buộc
+        assert {x[1] for x in err()} == {"bắt buộc"} and len(err()) == 2, err()  # không có check spec cho Ghi chú → chỉ SCR, API
+        put("docs/dd-booking.md", DD_DOC.replace("bookings.title", "bookings.subject"))
+        assert ("Tiêu đề", "cột DB", "docs/db-design.md") in err()
+        put("docs/dd-booking.md", DD_DOC)
+        put("docs/api-spec.md", API_DOC.replace("| body | book_title | string", "| body | book_title | integer"))
+        assert err() == {("Tiêu đề", "kiểu", "docs/api-spec.md")}, err()
+        put("docs/api-spec.md", API_DOC.replace("| body | book_title | string | ✓ | max 100 | |", "| body | book_title | integer | | | [khác: hệ thống cũ] |"))
+        assert not err()
+        assert [s.maxlen(x) for x in ("1–50 ký tự", "≥ 51 ký tự", "最大20文字", "10,2", "YYYY-MM-DD", "50")] == [50, 50, 20, None, None, 50]
+    finally:
+        shutil.rmtree(root)
+
+
+def test_spec_code_and_files():
+    """api-spec / db-design ↔ code FastAPI; code đổi không thuộc TASK nào; brief gom đủ REQ + tiêu chí + test."""
+    import contextlib
+    import io
+    import spec_check as s
+    import trace_check
+    root, put = spec_project("sdlc-code-")
+    api = ("from fastapi import FastAPI, APIRouter\napp = FastAPI()\nr = APIRouter()\n@r.post('/bookings')\ndef a(): pass\n"
+           "@r.get('/bookings/{bid}')\ndef b(bid): pass\napp.include_router(r, prefix='/api/v1')\n")
+    model = ("class Booking(Base):\n    __tablename__ = 'bookings'\n    id = Column(Integer)\n    title = Column(String)\n    room_id = Column(Integer)\n"
+             "    note = Column(String)\n    created_at = Column(DateTime)\n")
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=root, check=True, capture_output=True)
+
+    def diff():
+        return {x["item"] for x in s.code(root, c.load_project(root)[0])[0]}
+
+    try:
+        put("be/main.py", api), put("be/models.py", model)
+        assert not diff() and s.code_gate(root, c.load_project(root)[0])[0] == "pass", diff()
+        put("be/main.py", api.replace("@r.post('/bookings')", "@r.put('/bookings')") + "@app.get('/bookings/export')\ndef e(): pass\n")
+        assert diff() == {"POST /bookings", "GET /bookings/export"}, diff()  # sai method; /export không được coi là /{id}
+        put("be/main.py", api.replace("@r.get('/bookings/{bid}')", "@r.get('/rooms/{bid}')"))
+        assert diff() == {"GET /bookings/:id", "GET /api/v1/rooms/{bid}"}, diff()
+        put("be/main.py", api)
+        put("be/models.py", model.replace("room_id", "place_id"))
+        assert diff() == {"bookings.room_id", "bookings.place_id"}, diff()
+        put("be/models.py", model + "class X(Base):\n    __tablename__ = 'logs'\n    id = Column(Integer)\n")
+        assert diff() == {"logs"}
+        # file ngoài TASK, TASK không ghi files
+        put("docs/srs.md", "### REQ-001: Đặt\n- REQ-001.1 KHI đặt\n- REQ-001.2 NẾU trùng\n")
+        put("docs/dd.md", "### DD-001: Đặt\nREQ-001\n")
+        put("test-design/ut.md", "| UT-001 | REQ-001.1 | x |\n")
+        put(".sdlc/state.yaml", "tasks:\n  - {id: TASK-001, status: done, links: [DD-001], files: [be/main.py]}\n"
+            "  - {id: TASK-002, status: done, links: [DD-001], files: []}\n")
+        git("init", "-q", "-b", "main"), git("add", "-A"), git("commit", "-qm", "x")
+        res = lambda *a: s.files(root, *c.load_project(root), *a)  # noqa: E731
+        assert res()[1:] == (["be/models.py"], ["TASK-002"]), res()  # main, chưa có tag, greenfield → từ đầu
+        git("tag", "v1")
+        assert res()[1] == []
+        git("switch", "-qc", "feat/x")
+        put("be/new.py", "x = 1\n"), put("be/test_new.py", "x = 1\n"), put("be/main.py", api + "\n")
+        assert res()[1] == ["be/new.py"], res()
+        assert s.files_gate(root, *c.load_project(root))[0] == "warn"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert trace_check.main(["brief", "TASK-001", "--root", root]) == 0
+        assert "KHI đặt" in out.getvalue() and "REQ-001.1: UT-001" in out.getvalue() and "REQ-001.2: CHƯA CÓ" in out.getvalue(), out.getvalue()
+    finally:
+        shutil.rmtree(root)
+
+
 def test_rules():
     """Regex của pack plugin bắt đúng mẫu sai, bỏ mẫu đúng; pack dự án (+), sdlc-allow, monorepo @thư mục."""
     import pack
@@ -670,6 +1035,15 @@ def test_rules():
                         ("A.java", "try { x(); } catch (Exception e) { }\n", "SB-CATCH-EMPTY"),
                         ("A.java", "@Data\n@Entity\npublic class U {}\n", "SB-DATA-ENTITY"),
                         ("A.java", "@Data\npublic class Dto {}\n", None)],
+        "maf": [("a.py", "client.function_invocation_configuration[\"disable_approval_response_binding\"] = True\n", "MAF-APPROVAL-BINDING"),
+                ("a.py", "cfg = {'disable_approval_response_binding': False}\n", None),
+                ("a.py", "rules=[SkillsProvider.all_tools_auto_approval_rule]\n", "MAF-AUTO-ALL"),
+                ("a.py", "rules=[SkillsProvider.read_only_tools_auto_approval_rule]\n", None),
+                ("a.py", "SkillsProvider(p, disable_run_skill_script_approval=True)\n", "MAF-SKILL-SCRIPT"),
+                ("a.py", "configure_otel_providers(enable_sensitive_data=True)\n", "MAF-SENSITIVE"),
+                ("a.py", "enable_sensitive_telemetry()\n", "MAF-SENSITIVE"),
+                ("a.py", "enable_sensitive_data=False\n", None),
+                ("a.py", "cfg = {\"include_detailed_errors\": True}\n", "MAF-DETAILED-ERR")],
         "vue3-ts": [("src/env.ts", "const t = import.meta.env.VITE_API_TOKEN\n", "VUE-SECRET"),
                     ("src/env.ts", "const u = import.meta.env.VITE_API_URL\n", None)],
     }
@@ -869,12 +1243,35 @@ def test_impact_and_repro():
             "| 6 | major | src/pricing.py | R | R1: python3 r1_check.py | open |\n"
             "| 7 | minor | x | y |  | open |\n\n"
             "## Repro\n\n#### R1 `r1_check.py`\n\n```python\nraise SystemExit(3)\n```\n")
-        res = {r["no"]: r["status"] for r in repro.check(root, "review.md")}
+        res = {r["no"]: r["status"] for r in repro.check(root, *repro.load(root, "review.md"))}
         assert res == {"1": "reproduced", "2": "not-reproduced", "3": "missing", "4": "n/a", "5": "reproduced",
                        "6": "reproduced"}, res
         assert not os.path.exists(os.path.join(root, "r1_check.py"))  # file repro đã xoá
-        assert {r["no"]: r["status"] for r in repro.check(root, "review.md", "pass")}["2"] == "fixed"
-        assert run_main(repro.main, ["review.md", "--root", root]) == 1
+        assert {r["no"]: r["status"] for r in repro.check(root, *repro.load(root, "review.md"), "pass")}["2"] == "fixed"
+        # mặc định chỉ liệt kê; chạy cần đúng mã; báo cáo đổi → mã cũ hết hiệu lực
+        code, items = repro.plan(*repro.load(root, "review.md"))
+        assert [i["no"] for i in items] == ["1", "2", "5", "6"]
+        open(os.path.join(root, "side.md"), "w").write(
+            "| # | Mức độ | Vị trí | Repro |\n|---|---|---|---|\n| 1 | major | x | `touch ran` |\n")
+        ran, side = os.path.join(root, "ran"), ["side.md", "--root", root]
+        assert run_main(repro.main, side) == 3 and run_main(repro.main, side + ["--run", "sai"]) == 2
+        assert run_main(repro.main, side + ["--run"]) == 3 and not os.path.exists(ran)
+        assert run_main(repro.main, side + ["--run", repro.plan(*repro.load(root, "side.md"))[0]]) == 1 and os.path.exists(ran)
+        assert run_main(repro.main, ["review.md", "--root", root, "--run", code]) == 1
+        text = open(os.path.join(root, "review.md")).read()
+        open(os.path.join(root, "review.md"), "w").write(text.replace("SystemExit(3)", "SystemExit(4)"))  # chỉ đổi khối R
+        assert run_main(repro.main, ["review.md", "--root", root, "--run", code]) == 2
+        bad = ({"repro": "R1: true", "no": "1", "severity": "major", "where": ""}, {"R1": ("../ngoai.py", "x")})
+        assert repro.run(root, *bad, "fail", 5)[0] == "error" and not os.path.exists(os.path.join(root, "../ngoai.py"))
+        # hook: --run → hỏi, hiện lệnh và nội dung khối R; không đọc được / nối lệnh → chặn; liệt kê → cho qua
+        sh = lambda cmd: run("pre_tool_use.py", {"tool_name": "Bash", "cwd": root, "tool_input": {"command": cmd}}, root)  # noqa: E731
+        out = sh(f"python3 x/repro.py review.md --run {code}")
+        why = out["hookSpecificOutput"]["permissionDecisionReason"]
+        assert decision(out) == "ask" and "echo a | grep -q b" in why and "SystemExit(4)" in why, out
+        assert sh("python3 x/repro.py review.md --json") is None
+        for cmd in ("python3 x/repro.py khong-co.md --run a", "python3 x/repro.py review.md --run a && true",
+                    "python3 x/repro.py $F --run a"):
+            assert decision(sh(cmd)) == "deny", cmd
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -962,6 +1359,7 @@ def test_config_guards():
         assert pre(agent("reviewer", model="haiku")) is None  # adversarial: giữ model trong danh sách
         stop("reviewer", "r")
         # breezing tắt → 1 implementer; max_agents = 2
+        open(os.path.join(root, ".sdlc/history.log"), "a").write("t | a | gate_override | design-detail | x\nt | a | skip | qa-unit | x\n")
         assert pre(agent("implementer")) is None
         assert decision(pre(agent("implementer"))) == "deny"
         assert pre(agent("reviewer")) is None
@@ -1050,6 +1448,326 @@ def test_config_keys_have_reader():
             missing.append(k)
     assert not missing, f"khóa config không ai đọc: {missing}"
     assert set(c.AGENTS) - {"advisor"} <= {k.split(".")[-1] for k in leaves(cfg) if k.startswith("orchestration.models.")}
+
+
+def test_security_scan():
+    import security_scan as s
+    # target: chỉ localhost / allow_hosts; các mẹo giả localhost đều bị chặn
+    ok = lambda u, a=(): s.target_error(u, a) is None  # noqa: E731
+    assert ok("http://localhost:3000/a?q=1") and ok("https://127.0.0.1") and ok("http://[::1]:80/")
+    assert ok("https://uat.example.com/x", ["uat.example.com"])
+    for u in ("https://example.com", "http://localhost@evil.com", "http://evil.com\\@localhost", "http://localhost.evil.com",
+              "http://localhost\nhttp://evil.com", "file:///etc/passwd", "http://uat.example.com.evil.com",
+              "localhost:3000", "http://["):
+        assert not ok(u, ["uat.example.com"]), u
+    # mức độ
+    assert [s.severity("deps", *x) for x in (("CVE-1", "9.8", ""), ("CVE-1", "7", ""), ("CVE-1", "5", ""),
+                                             ("PYSEC-1", None, "warning"), ("MAL-2024-1", None, ""))] \
+        == ["critical", "major", "minor", "major", "critical"]
+    assert s.severity("sast", "r", None, "error") == "major" and s.severity("sast", "r", None, "warning") == "minor"
+    root = project()
+    real_run = s.run
+    try:
+        # SARIF: đường dẫn tuyệt đối → tương đối, bản vá, trùng và suppression bị loại
+        res = lambda **kw: {"ruleId": "CVE-1", "message": {"text": "Package 'dj@1' is vulnerable"}, "locations": [  # noqa: E731
+            {"physicalLocation": {"artifactLocation": {"uri": "file://" + os.path.realpath(root) + "/req.txt"}}}], **kw}
+        table = ("### Fixed Versions\n\n| Vulnerability ID | Package Name | Fixed Version |\n| --- | --- | --- |\n"
+                 "| GHSA-a | dj | 2.0 |\n")
+        sarif = {"runs": [{"tool": {"driver": {"rules": [
+            {"id": "CVE-1", "properties": {"security-severity": "9.8"}, "help": {"markdown": table}}]}},
+            "results": [res(), res(), res(suppressions=[{"kind": "inSource"}])]}]}
+        found, sup = s.parse_sarif("deps", sarif, root)
+        assert sup == 1 and len(found) == 1 and found[0]["where"] == "req.txt" and found[0]["fix"] == "2.0" \
+            and found[0]["severity"] == "critical", found
+        # target chết / không được phép, tool thiếu, hết giờ → không bao giờ là "ok"
+        assert s.scan("dast", root, {}, ["http://127.0.0.1:1"])["status"] == "error"
+        assert s.scan("dast", root, {}, ["http://example.com"])["status"] == "error"
+
+        def missing(*_):
+            raise FileNotFoundError
+        s.run = missing
+        assert s.scan("sast", root, {})["status"] == "missing"
+        s.run = lambda *_: (None, "")
+        assert s.scan("sast", root, {})["status"] == "error"
+        s.run = lambda *_: (128, "")
+        assert s.scan("deps", root, {})["status"] == "empty"
+        # gate
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        prof = c.load_project(root)[0]
+        gate = lambda phase, cfg=None: s.gate(root, prof, cfg or {}, phase)[0]  # noqa: E731
+        assert gate("implement") == "skip" and gate("release") == "fail"
+        assert gate("release", {"security": {"required": []}}) == "skip"
+        d = s.report_dir(root, prof)
+        os.makedirs(d)
+
+        def rep(kind, status="ok", findings=()):
+            with open(os.path.join(d, kind + ".json"), "w") as f:
+                json.dump({"kind": kind, "status": status, "detail": "", "date": "d", "tree": s.tree_sha(root, prof),
+                           "findings": list(findings)}, f)
+        rep("deps"), rep("sast")
+        assert gate("release") == "pass" and gate("implement") == "pass"
+        open(os.path.join(root, "docs", "x.md"), "w").write("x")
+        assert gate("release") == "pass"  # tài liệu đổi không làm báo cáo cũ
+        open(os.path.join(root, "a.py"), "w").write("x = 1")
+        assert gate("release") == "fail" and gate("implement") == "warn"  # quét trên code cũ
+        rep("deps"), rep("sast", "incomplete")
+        assert gate("release") == "fail" and gate("test-system") == "warn"
+        rep("sast"), rep("dast", findings=[{"rule": "x", "severity": "major"}])
+        os.remove(os.path.join(d, "dast.json"))
+        # nợ đã biết: đổi dòng vẫn là nợ cũ; thêm một chỗ cùng rule cùng file, package độc hại → vẫn chặn
+        hit = lambda n: {"rule": "sqli", "severity": "major", "where": f"a.py:{n}"}  # noqa: E731
+        mal = {"rule": "MAL-1", "severity": "critical", "where": "req.txt"}
+        rep("sast", findings=[hit(3)])
+        assert gate("implement") == "fail"
+        assert s.main(["--accept-known", "--root", root]) == 0
+        assert gate("implement") == "warn" and gate("release") == "warn"
+        rep("sast", findings=[hit(9)])
+        assert gate("release") == "warn"
+        rep("sast", findings=[hit(9), hit(20)])
+        assert gate("implement") == "fail"
+        rep("sast"), rep("deps", findings=[mal])
+        assert s.main(["--accept-known", "--root", root]) == 0 and gate("implement") == "fail"
+        rep("deps", "incomplete")
+        assert s.main(["--accept-known", "--root", root]) == 2
+        # ghi danh sách này → phiên chính phải hỏi, agent con bị chặn, kể cả tạo mới
+        cmd = {"tool_name": "Bash", "tool_input": {"command": "python3 x/security_scan.py --accept-known"}}
+        os.remove(os.path.join(root, ".sdlc", s.KNOWN))
+        new = {"tool_name": "Write", "tool_input": {"file_path": os.path.join(root, ".sdlc", s.KNOWN), "content": "{}"}}
+        for inp in (cmd, new):
+            assert decision(run("pre_tool_use.py", inp, root)) == "ask", inp
+            assert decision(run("pre_tool_use.py", {**inp, "agent_type": "sdlc-builder:implementer"}, root)) == "deny", inp
+        rep("deps"), rep("dast", findings=[{"rule": "x", "severity": "major"}])
+        assert gate("implement") == "fail" and gate("implement", {"review": {"block_on": ["critical"]}}) == "pass"
+    finally:
+        s.run = real_run
+        shutil.rmtree(root)
+
+
+def test_cr_close():
+    """DD đổi, có 2 test + 1 TASK, chỉ sửa 1 test → CR không đóng được, báo đúng phần còn lại; xác nhận xong thì đóng được."""
+    import cr_check as cr
+    root = tempfile.mkdtemp(prefix="sdlc-cr-")
+
+    def put(p, body):
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        with open(os.path.join(root, p), "w", encoding="utf-8") as f:
+            f.write(body)
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=root, check=True, capture_output=True)
+
+    def left(name="CR-001"):
+        return {(x["item"], x["why"]) for x in cr.analyze(root, name, cr.load(root, name))["pending"]}
+
+    def dd(n, note=""):
+        put("docs/dd.md", f"### DD-001: Đặt phòng\nREQ-001. Tên tối đa {n} ký tự.\n{note}\n### DD-002: Hủy\nREQ-002\n")
+
+    def ut(one, two, result=""):
+        put("test-design/ut.md", "| ID | Ref | Nội dung | Script | Kết quả |\n|---|---|---|---|---|\n"
+            f"| UT-001 | DD-001 | {one} | `tests/test_a.py::test_one` | {result} |\n"
+            f"| UT-002 | DD-001 | {two} | `tests/test_b.py::test_two` | {result} |\n"
+            "| UT-003 | DD-002 | hủy | `tests/test_c.py::test_three` | |\n")
+
+    def close():
+        path = os.path.join(root, ".sdlc/state.yaml")
+        inp = {"tool_name": "Edit", "session_id": "s", "tool_input": {
+            "file_path": path, "old_string": "status: approved", "new_string": "status: done"}}
+        return run("pre_tool_use.py", inp, root)
+
+    def call(cmd, **kw):
+        return decision(run("pre_tool_use.py", {"tool_name": "Bash", "tool_input": {"command": cmd}, **kw}, root))
+
+    try:
+        put(".sdlc/profile.yaml", PROFILE.format(test="true"))
+        put(".sdlc/config.yaml", CONFIG)
+        put(".sdlc/state.yaml", "current_phase: implement\ntasks:\n"
+            "  - id: TASK-001\n    status: done\n    links: [DD-001]\n    files: [src/a.py]\n"
+            "  - id: TASK-002\n    status: done\n    links: [DD-002]\n    files: [src/c.py]\n"
+            "change_requests:\n  - { id: CR-001, target: docs/dd.md, reason: x, status: approved }\n")
+        put("docs/srs.md", "### REQ-001: Đặt\n\n### REQ-002: Hủy\n")
+        put("docs/db-design.md", "| Cột | Kiểu |\n|---|---|\n| room_name | varchar |\n")
+        dd(50), ut("50 ký tự", "51 ký tự")
+        for f in ("src/a.py", "src/c.py", "tests/test_a.py", "tests/test_b.py"):
+            put(f, "room_name = 1\n" if f == "src/c.py" else "x = 1\n")
+        git("init", "-q"), git("add", "-A"), git("commit", "-qm", "x")
+
+        assert "chưa có mốc" in json.dumps(close(), ensure_ascii=False)  # chưa open → không đóng được
+        dd(51)
+        assert run_main(cr.main, ["open", "CR-001", "DD-001", "--root", root]) == 2  # đã sửa mà chưa commit: không có mốc
+        dd(50)
+        assert run_main(cr.main, ["open", "CR-001", "DD-001", "--root", root]) == 0
+        assert left() == {("DD-001", "not-changed")}
+        ut("50 ký tự", "51 ký tự", "OK")  # chỉ đổi cột kết quả ≠ đổi đặc tả
+        assert left() == {("DD-001", "not-changed")}
+
+        dd(100), ut("100 ký tự", "51 ký tự")
+        assert left() == {("REQ-001", "review"), ("UT-001", "script"), ("UT-002", "review"), ("TASK-001", "review")}, left()
+        put("tests/test_a.py", "x = 2\n")
+        rest = {("REQ-001", "review"), ("UT-002", "review"), ("TASK-001", "review")}
+        assert left() == rest, left()  # DD-002, UT-003, TASK-002 không liên quan
+        out = close()
+        assert decision(out) == "deny" and all(i in json.dumps(out) for i, _ in rest), out
+        assert call("sed -i 's/CR-001.*/x/' .sdlc/state.yaml") == "deny"
+
+        ack = ["ack", "CR-001", "REQ-001", "UT-002", "TASK-001", "--root", root]
+        assert run_main(cr.main, ack) == 2  # thiếu người + lý do
+        cmd = "python3 x/cr_check.py ack CR-001 UT-002 --by A --reason 'không đổi'"
+        assert call(cmd) == "ask" and call(cmd, agent_type="sdlc-builder:implementer") == "deny"
+        assert call("python3 x/cr_check.py check CR-001") is None
+        rec = {"tool_name": "Write", "tool_input": {"file_path": os.path.join(root, ".sdlc/cr/CR-001.json"), "content": "{}"}}
+        assert decision(run("pre_tool_use.py", rec, root)) == "deny"
+        assert run_main(cr.main, ack + ["--by", "A", "--reason", "không ảnh hưởng"]) == 0
+        assert not left() and decision(close()) != "deny" and cr.gate(root, "release")[0] == "fail"  # đủ nhưng chưa done
+
+        dd(200)  # đổi tiếp → xác nhận cũ hết hiệu lực
+        assert left() == rest, left()
+        put("docs/db-design.md", "| Cột | Kiểu |\n|---|---|\n| room_title | varchar |\n")  # đổi tên cột, code còn tên cũ
+        assert ("room_name@src/c.py", "old-name") in left(), left()
+        assert cr.gate(root, "implement")[0] == "warn"
+    finally:
+        shutil.rmtree(root)
+
+
+def test_phase_order():
+    """Gọi implementer khi pha trước chưa duyệt → chặn; current_phase nhảy cóc → hỏi; vượt pha phải hỏi; hộp thoại duyệt kèm gate."""
+    import yaml
+    root = project()
+    path = lambda n: os.path.join(root, ".sdlc", n)  # noqa: E731
+    pre = lambda tool, **tin: run("pre_tool_use.py", {"tool_name": tool, "tool_input": tin}, root)  # noqa: E731
+    why = lambda o: (o or {}).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")  # noqa: E731
+
+    def call(prompt="p"):
+        out = pre("Agent", subagent_type="sdlc-builder:implementer", prompt=prompt)
+        run("subagent_stop.py", {"agent_type": "sdlc-builder:implementer", "agent_id": "x"}, root)  # trả slot
+        return out
+
+    def state(d):
+        with open(path("state.yaml"), "w", encoding="utf-8") as f:
+            yaml.safe_dump(d, f, allow_unicode=True, sort_keys=False)
+
+    def write(d):
+        return pre("Write", file_path=path("state.yaml"), content=yaml.safe_dump(d, allow_unicode=True, sort_keys=False))
+
+    try:
+        # waterfall: implement cần qa
+        prof = open(path("profile.yaml")).read()
+        open(path("profile.yaml"), "w").write(prof.replace("methodology: hybrid", "methodology: waterfall"))
+        ph = {"plan": {"status": "in-progress"}}
+        state({"current_phase": "plan", "phases": ph})
+        assert decision(call()) == "deny" and "qa" in why(call())
+        out = write({"current_phase": "release", "phases": ph})
+        assert decision(out) == "ask" and "plan → release" in why(out)
+        assert decision(pre("Bash", command="sed -i 's/current_phase: plan/current_phase: release/' .sdlc/state.yaml")) == "deny"
+        # duyệt khi gate chưa đạt: hộp thoại nói rõ (srs có REQ nhưng Q-002 còn open, chưa review)
+        out = write({"current_phase": "design-basic", "phases": {"plan": {"status": "approved", "approved": {"by": "a"}}}})
+        assert decision(out) == "ask" and "KHÔNG ĐẠT" in why(out) and "questions" in why(out) and "chuyển pha" not in why(out), why(out)
+        state({"current_phase": "plan", "phases": {"plan": {"status": "approved"}}})
+        assert write({"current_phase": "design-basic", "phases": {"plan": {"status": "approved"}}}) is None  # đúng thứ tự
+        # vượt pha: phải hỏi, ghi rồi thì gọi được; sang vòng mới thì hết hiệu lực
+        line = "2026-01-01T00:00 | a | gate_override | qa | gấp"
+        assert decision(pre("Bash", command=f"echo '{line}' >> .sdlc/history.log")) == "ask"
+        assert pre("Bash", command="echo '2026-01-01T00:00 | a | gate pass | plan | x' >> .sdlc/history.log") is None
+        old = open(path("history.log")).read() if os.path.exists(path("history.log")) else ""
+        assert decision(pre("Write", file_path=path("history.log"), content=old + line + "\n")) == "ask"
+        open(path("history.log"), "a").write(line + "\n")
+        assert call() is None
+        open(path("history.log"), "a").write("t | a | iteration | 2 | x\n")
+        assert decision(call()) == "deny"
+        state({"current_phase": "implement", "phases": {"qa": {"status": "approved"}}})
+        assert call() is None
+        # hybrid: xét theo increment, kể cả depends_on
+        open(path("profile.yaml"), "w").write(prof)
+        inc = lambda i, dep, **p: {"id": i, "depends_on": dep, "phases": {k.replace("_", "-"): v for k, v in p.items()}}  # noqa: E731
+        one = inc("INC-01", [], design_detail="approved", qa_unit="approved", implement="in-progress")
+        two = inc("INC-02", ["INC-01"], design_detail="approved", qa_unit="in-review")
+        state({"current_phase": "design-screen", "increments": [one, two]})
+        assert call("làm INC-01") is None
+        out = call()  # con trỏ local.yaml: INC-02
+        assert "qa-unit (INC-02)" in why(out) and "implement (INC-01)" in why(out) and "design-detail" not in why(out), why(out)
+        # mvp bỏ design / qa
+        open(path("profile.yaml"), "w").write(prof.replace("greenfield", "mvp"))
+        state({"current_phase": "implement"})
+        assert call() is None
+        # tắt hook
+        open(path("profile.yaml"), "w").write(prof)
+        assert decision(call()) == "deny"
+        open(path("config.yaml"), "a").write("hooks:\n  phase_guard: false\n")
+        assert call() is None
+    finally:
+        shutil.rmtree(root)
+
+
+def test_locked_docs_bash():
+    """Tài liệu khóa: lệnh Bash ghi → chặn trước; script sửa lén → báo sau lệnh, kể cả lệnh lỗi; đọc / git / đã mở khóa → cho qua."""
+    root = project()
+    srs, locks = "docs/01-requirements/srs.md", os.path.join(root, ".sdlc/locks.json")
+    n = [0]
+
+    def bash(cmd, really=False, cwd=root, event="PostToolUse"):
+        n[0] += 1
+        inp = {"tool_name": "Bash", "tool_use_id": f"t{n[0]}", "cwd": cwd, "tool_input": {"command": cmd}}
+        out = run("pre_tool_use.py", inp, root)
+        if not really:
+            return decision(out)
+        assert out is None, out
+        subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True)
+        return run("post_tool_use.py", {**inp, "hook_event_name": event}, root)
+
+    try:
+        for cmd in (f"sed -i 's/A/B/' {srs}", f"echo x >> {srs}", f"cat a | tee {srs}", f"rm {srs}", "rm docs/01-requirements -r",
+                    f"cp /tmp/x {srs}", f"mv {srs} docs/x.md", "cp /tmp/srs.md docs/01-requirements", "sed -i s/A/B/ docs/*/*.md",
+                    "cd docs/01-requirements && sed -i 's|A|B|' srs.md", f"cat > {srs} <<'EOF'\nit's\nEOF", f"git rm {srs}",
+                    f"true 2>&1; perl -pi -e s/A/B/ {root}/{srs}"):
+            assert bash(cmd) == "deny", cmd
+        for cmd in (f"grep REQ {srs} > /tmp/out.txt", f"cp {srs} /tmp/", f"sed 's/A/B/' {srs}", f"cat {srs} 2>&1 | head", f"git add {srs}",
+                    f"git diff {srs}", "sed -i s/A/B/ docs/questions.md"):
+            assert bash(cmd) is None, cmd
+        assert bash(f"cat {srs}", really=True) is None
+        edit = f"python3 -c \"open('{srs}','a').write('x')\""
+        out = bash(edit, really=True)
+        assert out["decision"] == "block" and srs in out["reason"], out
+        out = bash(edit + "; exit 1", really=True, event="PostToolUseFailure")
+        assert srs in out["hookSpecificOutput"]["additionalContext"]
+        ctx = run("context.py", {}, root, "session")["hookSpecificOutput"]["additionalContext"]
+        assert "đã duyệt bị đổi qua Bash 2 lần" in ctx, ctx
+        d = json.load(open(locks))
+        d["unlocked"] = [{"path": srs}]
+        json.dump(d, open(locks, "w"))
+        assert bash(edit, really=True) is None and bash(f"sed -i s/A/B/ {srs}") is None
+        # hook lỗi: vẫn cho qua, nhưng mở phiên phải thấy
+        with open(os.path.join(root, ".sdlc/config.yaml"), "a") as f:
+            f.write("orchestration:\n  max_agents: abc\n")
+        assert run("pre_tool_use.py", {"tool_name": "Agent", "tool_input": {"subagent_type": "sdlc-builder:tester"}}, root) is None
+        ctx = run("context.py", {}, root, "session")["hookSpecificOutput"]["additionalContext"]
+        assert "Hook lỗi 1 lần" in ctx and "ValueError" in ctx, ctx
+    finally:
+        shutil.rmtree(root)
+
+
+def test_existing_test_guard():
+    """implementer đổi / xoá / tắt test đã commit → hỏi; thêm case, test mới, sửa code, agent khác → cho qua."""
+    root = project()
+    t, body = os.path.join(root, "tests/test_a.py"), "def test_a():\n    assert f(1) == 2\n"
+
+    def pre(tool, agent="implementer", **tin):
+        return decision(run("pre_tool_use.py", {"tool_name": tool, "agent_type": f"sdlc-builder:{agent}", "agent_id": "i",
+                                                "cwd": root, "tool_input": tin}, root))
+
+    try:
+        os.makedirs(os.path.dirname(t))
+        open(t, "w").write(body)
+        subprocess.run("git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm x", shell=True, cwd=root, check=True)
+        weak = {"file_path": t, "old_string": "assert f(1) == 2", "new_string": "assert True"}
+        assert pre("Edit", **weak) == "ask" and pre("Edit", "qa-engineer", **weak) is None
+        assert pre("Write", file_path=t, content="x = 1\n") == "ask"
+        assert pre("Write", file_path=t, content="@pytest.mark.skip\n" + body) == "ask"
+        assert pre("Write", file_path=t, content=body + "\ndef test_b():\n    assert f(2) == 3\n") is None
+        assert pre("Write", file_path=os.path.join(root, "tests/test_new.py"), content="def test_n(): pass\n") is None
+        assert pre("Write", file_path=os.path.join(root, "a.py"), content="x = 1\n") is None
+        assert pre("Bash", command="rm tests/test_a.py") == "ask" and pre("Bash", command="sed -i s/2/3/ tests/test_a.py") == "ask"
+        assert pre("Bash", command="pytest tests/test_a.py") is None
+    finally:
+        shutil.rmtree(root)
 
 
 if __name__ == "__main__":

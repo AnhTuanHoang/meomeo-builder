@@ -19,6 +19,9 @@ stack:
     # Giới hạn theo file đã sửa — hook health check dùng khi implementer kết thúc (placeholder: scripts/test_scope.py)
     test_changed: ""        # vd. "npx jest --findRelatedTests {files} --passWithNoTests" · "pytest {test_files}"
     lint_changed: ""        # vd. "npx eslint {files}" · "ruff check {files}"
+    # Kết quả test thật cho gate (scripts/junit_report.py): chạy TOÀN BỘ test, ghi JUnit XML vào {report} — mẫu: sdlc-core/stacks.md
+    test_report: ""         # vd. "pytest --junitxml={report}/junit.xml"
+                            # bộ test khác: thêm test_report_<tên>, vd test_report_e2e cho UI script
     # Tùy chọn — bản đồ hệ thống khi stack không phải FastAPI + Vue 3; /sdlc-builder:adopt map tạo script và điền
     system_map: ""          # vd. "python3 .sdlc/scripts/system_map.py"
     # Tùy chọn — tham chiếu chính xác (như Find Usages của IDE) cho impact.py; code_index.py build chạy lệnh này

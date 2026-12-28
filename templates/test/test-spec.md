@@ -31,7 +31,7 @@
 
 | ID | Liên kết | Quan điểm | Mục tiêu | Điều kiện trước | Dữ liệu | Các bước | Kết quả mong đợi | Kết quả | Ngày chạy | Người chạy | Bằng chứng | BUG |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ST-001 | REQ-001, BD-002, SCR-001 | Luồng chính | | | | 1. ...<br>2. ... | | | | | | |
+| ST-001 | REQ-001.1, BD-002, SCR-001 | Luồng chính | | | | 1. ...<br>2. ... | | | | | | |
 <!-- Kết quả: pass / fail / blocked / not-run — do tester điền. -->
 
 ## 4. Tổng hợp kết quả

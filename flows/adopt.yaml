@@ -1,7 +1,7 @@
 command: adopt
-description: Đưa hệ thống đang chạy vào quy trình — cây source, bản đồ theo stack, kiểm kê, đối chiếu tài liệu với code, kế hoạch xử lý gap, tài liệu hiện trạng, test giữ hành vi, baseline
+description: Đưa hệ thống đang chạy vào quy trình — cây source, bản đồ theo stack, kiểm kê, đối chiếu tài liệu với code, quét bảo mật, kế hoạch xử lý gap, tài liệu hiện trạng, test giữ hành vi, baseline
 args:
-  step: source-tree | map | inventory | reconcile | gap-plan | docs | tests | baseline (mặc định — làm tiếp phần chưa xong trong adoption.md)
+  step: source-tree | map | inventory | reconcile | security | gap-plan | docs | tests | baseline (mặc định — làm tiếp phần chưa xong trong adoption.md)
   modules: tên module (mặc định theo độ sâu đã chốt)
 
 steps:
@@ -51,11 +51,18 @@ steps:
     writes: ["{{profile.paths.docs}}/system-overview/reconcile/", "{{profile.paths.docs}}/questions/"]
     mode: required
 
+  - id: security
+    say: Quét dependency, source, secret toàn hệ thống; gom nhóm, xác minh, lỗi thật → BUG
+    uses: [self#3a., ref:security/SKILL.md#1., ref:security/SKILL.md#3., script:security_scan.py, agent:reviewer, ask]
+    condition: "step = security, hoặc step trống và chưa có báo cáo test-reports/security/"
+    writes: ["{{profile.paths.test_design}}/test-reports/security/", test-design/bugs/, .sdlc/state.yaml]
+    mode: optional
+
   - id: gap-plan
-    say: Gom gap từ bản đồ, kiểm kê, đối chiếu thành một danh sách việc; người dùng chốt ưu tiên, người, hạn
+    say: Gom gap từ bản đồ, kiểm kê, đối chiếu, quét bảo mật thành một danh sách việc; người dùng chốt ưu tiên, người, hạn
     uses: [self#3b., template:dev/gap-plan.md, ref:sdlc-core/doc-writing.md, ask]
     condition: "step trống hoặc = gap-plan; adoption.md đã có"
-    writes: ["{{profile.paths.docs}}/system-overview/gap-plan.md"]
+    writes: ["{{profile.paths.docs}}/system-overview/gap-plan.md", .sdlc/security-known.json]
     confirm: true
     mode: required
 

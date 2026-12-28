@@ -17,6 +17,9 @@ argument-hint: "[plan | design | qa | code | test | release | <đường dẫn> 
 - Health check trước: đọc `.sdlc/state/health-last.json`; code / tài liệu chưa pass health check → chạy lại agent của pha để tự sửa trước, không review đầu ra đang hỏng.
 - `code` → `git diff` từ commit gốc của pha implement (hoặc branch so với nhánh chính); kèm kết quả `commands.lint` và `commands.test`; **rule máy** trên file trong diff: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/rules.py <file> --json` (rule tĩnh, import boundary) và `rules.py <file> --deadcode --json` (dead code / unused export liên quan file đã đổi) — vi phạm là phát hiện có sẵn với mức của rule (dead code: minor, code mới không ai dùng: major), reviewer không kiểm lại; mục **Checklist review + Pitfall** của pack (chỉ còn phần máy không bắt được) khớp thư mục code bị sửa (`scripts/pack.py <pack> --sections "Checklist review,Pitfall"`, đã áp pack dự án — [packs](../sdlc-core/packs/README.md)) + tên skill trong `skills:` của pack, `docs/dev/code-conventions.md` nếu có.
 - `code` → **ảnh hưởng phải được chạy**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/impact.py --base <commit gốc> --run --json` — symbol đổi → nơi gọi → test phủ → chạy. Test fail → phát hiện `critical` có sẵn (repro = lệnh `run.cmd`); `untested` (file bị ảnh hưởng chưa có test nào) → giao reviewer đọc kỹ; `ids` → tài liệu cần đối chiếu.
+- `code` → **yêu cầu gốc**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/trace_check.py brief <TASK>` của từng TASK trong phạm vi → vào prompt reviewer nguyên văn (so nghĩa: tiêu chí ↔ code ↔ test). `design` → `spec_check.py fields`; `code` → thêm `spec_check.py code`, `spec_check.py files`: chỗ lệch là phát hiện có sẵn.
+- `code` → **quét bảo mật**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/security_scan.py` (deps + sast + secret). Tool chưa cài → ghi rõ "chưa quét", không chặn review. Phát hiện chặn → phân loại theo [`security`](../security/SKILL.md) mục 3 trước khi chạy gate; diff thêm dòng bỏ qua (`nosemgrep`, `osv-scanner.toml`, `.trivyignore`) không có lý do → major.
+- `code`, `test` → **kết quả test thật**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/junit_report.py run` (thêm bộ khác nếu profile có `test_report_<bộ>`), chạy lại sau **mọi** lần sửa code — gate chỉ nhận báo cáo đúng code hiện tại. Chưa khai `stack.commands.test_report` → đề xuất lệnh theo [stacks](../sdlc-core/stacks.md), người dùng đồng ý thì thêm vào profile.
 - Luôn kèm **đầu vào của pha đó** để reviewer kiểm tra nhất quán (review design → kèm REQ; review code → kèm DD, test case).
 
 ## 1b. Gate máy (tất định) — chạy trước reviewer
@@ -44,10 +47,10 @@ Bổ sung theo loại:
 
 Ghi báo cáo `.sdlc/reviews/<ngày>-<đối tượng>.md`: kết luận, bảng tiêu chí hoàn thành (tiêu chí, đạt / không đạt / miễn, bằng chứng), bảng phát hiện (mức độ, vị trí, vấn đề, đề xuất, repro), khối repro, câu hỏi.
 
-**Phát hiện phải tái hiện được** (review code, `review.require_repro`): sau khi ghi báo cáo, chạy `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/repro.py <báo cáo> --json` rồi chép kết quả vào mục 3b.
+**Phát hiện phải tái hiện được** (review code, `review.require_repro`): sau khi ghi báo cáo, chạy `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/repro.py <báo cáo> --json` → chỉ liệt kê lệnh và `code` (exit 3 = chưa chạy, không phải đạt); chạy thật bằng cùng lệnh thêm `--run <code>`, gọi **thành một lệnh Bash riêng** — hook hiện các lệnh để người dùng duyệt. Chép kết quả vào mục 3b. Người dùng từ chối, hoặc chạy không tương tác → ghi "chưa chạy", **giữ mức** (vẫn tính vào `review.block_on`), không tự chạy từng lệnh repro bằng cách khác.
 - `reproduced` → giữ mức. `n/a` → giữ mức (reviewer đã nêu lý do). `not-reproduced` / `missing` → hạ thành câu hỏi (không tính vào `review.block_on`), ghi lý do "repro không fail". `error` → chạy lại reviewer cho phát hiện đó để sửa repro, một lần; vẫn lỗi → câu hỏi.
 - Kết luận gate tính **sau** bước này. Mỗi lần hạ mức → `decision.py add review "<#n> hạ thành câu hỏi" "repro <trạng thái>"`.
-- Sửa xong (vòng tự sửa) → implementer chuyển khối R thành test hồi quy trong bộ test (giữ nguyên khẳng định); review lại chạy `repro.py <báo cáo> --expect pass` — phát hiện chỉ `fixed` khi repro pass.
+- Sửa xong (vòng tự sửa) → implementer chuyển khối R thành test hồi quy trong bộ test (giữ nguyên khẳng định); review lại chạy `repro.py <báo cáo> --expect pass --run <code>` — phát hiện chỉ `fixed` khi repro pass.
 
 | Kết luận | Xử lý |
 |---|---|

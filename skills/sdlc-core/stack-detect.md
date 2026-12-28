@@ -8,7 +8,7 @@ Tham chiếu của `sdlc-core` — command đọc file này khi cần.
 2. **Ưu tiên lệnh đã khai báo trong dự án** hơn lệnh gợi ý, theo thứ tự: `.gitlab-ci.yml` / `.github/workflows/` (lệnh CI thật) → `Makefile` / `Taskfile` → `scripts` của manifest (`package.json`, `composer.json`) → bảng gợi ý.
 3. Framework: đọc dependency trong manifest (ví dụ `spring-boot-starter-web`, `react`, `@nestjs/core`, `django`). Khớp bảng nhận diện của [packs](packs/README.md) → `stack.packs` (kèm thư mục nếu monorepo); hỏi các `options` của pack (vd Odoo: version) → `stack.pack_options`. Có pack → **lệnh lấy từ mục Lệnh của pack** (`scripts/pack.py <pack> --sections Lệnh` — pack dự án `.sdlc/packs/` ghi đè được) (ưu tiên hơn bảng chung của stacks.md, sau lệnh CI / Makefile của dự án).
 4. DB: driver trong dependency, `docker-compose.yml`, file cấu hình (`application.yml`, `sample-variable` — không đọc `.env*`).
-5. Lệnh **giới hạn theo file** (`test_changed`, `lint_changed`): đề xuất theo bảng thứ hai trong [stacks.md](stacks.md) cho tool test / lint dự án đang dùng. Không chắc cú pháp → để trống (hook sẽ chạy lệnh đầy đủ).
+5. Lệnh **giới hạn theo file** (`test_changed`, `lint_changed`): đề xuất theo bảng thứ hai trong [stacks.md](stacks.md) cho tool test / lint dự án đang dùng. Không chắc cú pháp → để trống (hook sẽ chạy lệnh đầy đủ). Lệnh xuất kết quả test (`test_report`): theo bảng cuối [stacks.md](stacks.md); `v-model` bắt buộc có mới qua gate implement / test.
 6. Formatter: chỉ đề xuất `format` khi formatter đã được cấu hình trong dự án (file config hoặc dependency có sẵn). Không tự thêm formatter.
 
 ## Monorepo / nhiều stack

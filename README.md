@@ -75,7 +75,7 @@ hooks/hooks.json         # ✅ hook chung: khóa baseline, agent chỉ đọc, c
 scripts/                 # ✅ script Python của hook (chỉ thư viện chuẩn) + test_hooks.py; md2xlsx.py (export, cần openpyxl)
 output-styles/           # mỗi file <tên>.md là 1 output style
 templates/               # ✅ 30 template: requirements/ design/ test/ review/ release/ iteration/ common/ pm/ — bảng ánh xạ: skills/sdlc-core/doc-writing.md
-flows/                   # ✅ các bước của command (YAML): init, adopt, plan, design, qa, implement, test — schema: flows/README.md; dự án ghi đè / thêm ở .sdlc/flows/
+flows/                   # ✅ các bước của command (YAML): init, adopt, plan, design, qa, implement, test, security — schema: flows/README.md; dự án ghi đè / thêm ở .sdlc/flows/
 workflows/               # (dự phòng) Workflow script .js của Claude Code — chưa dùng
 methodologies/           # ✅ pha & gate: v-model.yaml, waterfall.yaml, hybrid.yaml, agile.yaml
 project-types/           # ✅ ghi đè pha / tiêu chí theo loại dự án: feature, maintenance, migration, mvp (greenfield = không ghi đè; mvp = bỏ design + qa)
@@ -105,11 +105,14 @@ python3 scripts/test_flows.py      # kiểm tra flows/*.yaml
 python3 scripts/test_flows.py --project <dự án>   # methodology, flow, command riêng của dự án
 python3 scripts/gate_check.py [pha] --root <dự án>  # gate tất định của một pha
 python3 scripts/trace_check.py check --root <dự án> # khoảng trống truy vết
+python3 scripts/junit_report.py run --root <dự án>     # chạy test thật, lưu kết quả cho gate; `cases`: từng test case
+python3 scripts/cr_check.py check CR-001 --root <dự án> # CR còn sót tài liệu / test / TASK nào
+python3 scripts/spec_check.py fields|code|files --root <dự án> # trường khớp giữa các bảng · tài liệu khớp code · code thuộc TASK
 python3 scripts/rules.py [file] --root <dự án>      # rule tĩnh của pack, import boundary (--deadcode: dead code)
 python3 scripts/formal_sync.py check --root <dự án> # mô hình TLA+ lệch so với code
 python3 scripts/decision.py list --root <dự án>     # nhật ký quyết định Claude tự đưa ra
 python3 scripts/impact.py --run --root <dự án>      # thay đổi chưa commit → nơi gọi → test phủ → chạy
-python3 scripts/repro.py <báo cáo review> --root <dự án>  # chạy repro của phát hiện critical / major
+python3 scripts/repro.py <báo cáo review> --root <dự án>  # liệt kê lệnh repro của phát hiện critical / major; thêm --run <mã> để chạy
 claude --plugin-dir .
 # trong Claude Code:
 /sdlc-builder:init
@@ -131,9 +134,10 @@ claude --plugin-dir .
 | `/sdlc-builder:create-flow <command>` | Sửa bước của command cho dự án (bỏ / đổi / thêm) → `.sdlc/flows/<command>.yaml` |
 | `/sdlc-builder:add-command <tên>` | Thêm command riêng của dự án (`/<tên>`), tùy chọn gắn thành pha của methodology |
 | `/sdlc-builder:memory [record\|search\|merge\|migrate\|sync\|lessons]` | Bộ nhớ SSOT |
+| `/sdlc-builder:security [deps\|sast\|secret\|agentic\|dast [URL]]` | Kiểm tra bảo mật: dependency (osv-scanner), source (semgrep), secret (trivy), app đang chạy (nuclei), hệ agentic (review theo OWASP ASI, chấm AIVSS) → báo cáo, BUG, gate |
 | `/sdlc-builder:trace [check\|update\|rebuild\|<ID>]` | Ma trận truy vết: khoảng trống, bao phủ, chuỗi của một ID |
 | `/sdlc-builder:analyze [overview\|source-tree\|impact <thay đổi>]` | Hiện trạng codebase có sẵn, cây source, phân tích ảnh hưởng |
-| `/sdlc-builder:adopt [source-tree\|map\|inventory\|reconcile\|gap-plan\|docs\|tests\|baseline] [module]` | Một lần, sau `init`, cho hệ thống đã có: cây source, bản đồ theo stack, đối chiếu tài liệu cũ với code, kế hoạch xử lý gap, tài liệu hiện trạng `[as-is]`, test giữ hành vi, baseline |
+| `/sdlc-builder:adopt [source-tree\|map\|inventory\|reconcile\|security\|gap-plan\|docs\|tests\|baseline] [module]` | Một lần, sau `init`, cho hệ thống đã có: cây source, bản đồ theo stack, đối chiếu tài liệu cũ với code, quét bảo mật, kế hoạch xử lý gap, tài liệu hiện trạng `[as-is]`, test giữ hành vi, baseline |
 | `/sdlc-builder:migrate-plan [inventory\|mapping\|strategy\|verify\|cutover]` | Kế hoạch migration (`docs/migration/`) |
 | `/sdlc-builder:export <file.md\|thư mục> [--slides html\|pptx] [--template ...]` | Xuất Markdown → slide (HTML / `.pptx`) để trình bày báo cáo tuần, increment review, release note...; hoặc → `.xlsx` theo template dự án (`office.template_dir`) (không có → style mặc định); vẽ lại wireframe / sơ đồ bằng ô Excel hoặc handoff cho Claude in Excel |
 | `/sdlc-builder:pm [schedule\|issue\|risk\|qa\|defect\|report]` | PM: WBS + ước lượng, issue, rủi ro, Q&A khách hàng, defect list, báo cáo tuần (進捗報告書) |
@@ -159,3 +163,18 @@ DD có state machine, điều kiện chồng chéo, retry, đồng thời, duy�
 - Ví dụ chạy được: [`examples/tla/booking/`](examples/tla/booking/README.md). Hướng dẫn đầy đủ: [USER-GUIDE.md](USER-GUIDE.md) mục A5b.
 
 Harness E2E: nếu đã cài pstack, `/pstack:create-verification-skill` sinh skill `verify-<app>` để ghi vào `skills:` của pack dự án.
+
+## Bảo mật
+
+`scripts/security_scan.py` chạy tool có sẵn, gom về một định dạng ở `test-design/test-reports/security/`; cấu hình ở `.sdlc/config.yaml` → `security:`. Tool tự cài, thiếu tool nào → loại đó báo `missing`, không tính là sạch.
+
+| Loại | Tool | Ghi chú |
+|---|---|---|
+| `deps` | osv-scanner v2 | gửi tên + phiên bản package tới osv.dev |
+| `sast` | semgrep | tải rule từ semgrep.dev, không gửi code |
+| `secret` | trivy | bỏ qua file bị `.gitignore` |
+| `dast` | nuclei | chỉ localhost hoặc host trong `security.dast.allow_hosts`; payload tấn công chỉ khi `active: true` |
+
+Hệ có AI agent → `agentic`: reviewer tìm đường khai thác (prompt injection → tool, memory, MCP...) theo [checklist chung](skills/security/agentic.md) + pack của framework, chấm điểm bằng `scripts/aivss.py`. Có sẵn pack `maf` (Microsoft Agent Framework, Python); framework khác → tạo pack / skill của dự án.
+
+Gate: còn phát hiện critical / major → chặn từ pha implement; **release** cần `security.required` (mặc định `[deps, sast]`) đã quét trên đúng code hiện tại — dự án nâng cấp từ 0.1.4 chưa muốn áp dụng → đặt `required: []`.

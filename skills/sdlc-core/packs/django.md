@@ -13,6 +13,7 @@ Dependency `django`, có `manage.py`. `djangorestframework` → `api: drf`; `dja
 | build | `python manage.py check --deploy --fail-level WARNING` (môi trường prod) · dev: `python manage.py check` |
 | test | `pytest` (có `pytest-django`) hoặc `python manage.py test` |
 | test_changed | `pytest {test_files}` |
+| test_report | `pytest --junitxml={report}/junit.xml` |
 | lint | `ruff check . && python manage.py makemigrations --check --dry-run` |
 | scip_index | `npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip` — tùy chọn, chạy trong venv dự án (cần `pip` và Node) · không thấy truy cập động (`objects`, signal, tên view dạng chuỗi) |
 

@@ -10,6 +10,7 @@ Một agent `implementer` / `reviewer` / `qa-engineer` dùng cho mọi stack; ph
 | [odoo](odoo.md) | thư mục có `__manifest__.py`, hoặc `odoo-bin` / dependency `odoo` | python |
 | [spring-boot](spring-boot.md) | `pom.xml` / `build.gradle*` có `spring-boot` | — |
 | [vue3-ts](vue3-ts.md) | `package.json` có `vue` ≥ 3 + `typescript` | — |
+| [maf](maf.md) | dependency `agent-framework*` (Python) — ghi **cạnh** pack ngôn ngữ: `[python, maf]` | — |
 
 Không khớp pack nào → chỉ dùng [stacks.md](stacks.md) như trước. Framework chưa có pack → tạo pack của dự án (dưới).
 
@@ -67,6 +68,7 @@ Nội dung lấy bằng `scripts/pack.py <tên> --sections "..."` (đã áp pack
 |---|---|
 | `implementer` | Cấu trúc · Checklist implement · Test · Pitfall |
 | `reviewer` (review code, review từng task) | Checklist review · Pitfall (+ kết quả `scripts/rules.py`, không nạp mục Rule tĩnh) |
+| `reviewer` (`/sdlc-builder:security agentic`) | Checklist agentic · Pitfall — hệ agentic chưa có pack: [agentic.md](../../security/agentic.md#6-framework-khác) |
 | `scripts/rules.py` (hook health check, review code) | Rule tĩnh |
 | `qa-engineer` | Test · Kỹ thuật test |
 | `tester` (bước mutation / fuzz của `/sdlc-builder:test`) | Kỹ thuật test |
@@ -91,6 +93,7 @@ skills: <skill coding ngoài, tuỳ chọn>
 ## Checklist implement  — mỗi task phải đủ trước khi trả `done` (thứ build/lint không bắt được)
 ## Rule tĩnh            — máy kiểm (scripts/rules.py): tool có sẵn, regex, import boundary, dead code
 ## Checklist review     — CHỈ phần rule máy không bắt được; vi phạm ghi mức độ đề xuất
+## Checklist agentic    — chỉ framework agent: API / mặc định cần soi khi review bảo mật
 ## Test
 ## Kỹ thuật test   — thư viện / lệnh cho integration, property, snapshot, mutation, fuzz (config.test.*)
 ## Pitfall

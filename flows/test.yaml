@@ -19,7 +19,7 @@ steps:
 
   - id: run-auto
     say: Chạy test tự động TOÀN BỘ của mức (không giới hạn như health check) — tester
-    uses: [self#2., agent:tester]
+    uses: [self#2., agent:tester, script:junit_report.py]
     loop: levels
     output: [auto_results, manual_cases]
     on_error:
@@ -48,6 +48,13 @@ steps:
     uses: [self#4., agent:tester, ref:sdlc-core/packs/README.md]
     condition: "config.test.fuzz.enabled == true và test spec của mức có case Kỹ thuật fuzz"
     output: [fuzz_results]
+    mode: optional
+
+  - id: dast
+    say: DAST trên app đang chạy (nuclei) — hỏi người dùng xác nhận target; phát hiện → phân loại, BUG
+    uses: [ref:security/SKILL.md#2., ref:security/SKILL.md#3., script:security_scan.py, ask, agent:reviewer]
+    condition: "mức system (agile: mọi lần test) và config.security.dast.targets không rỗng"
+    writes: ["{{profile.paths.test_design}}/test-reports/security/dast.md"]
     mode: optional
 
   - id: record-results

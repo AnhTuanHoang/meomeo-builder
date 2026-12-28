@@ -12,6 +12,7 @@ Thư mục có `__manifest__.py` (addon), `odoo-bin`, hoặc dependency `odoo`. 
 |---|---|
 | test | `odoo-bin -c <odoo_conf> -d <odoo_test_db> -u <các addon custom> --test-enable --stop-after-init` |
 | test_changed | `odoo-bin -c <odoo_conf> -d <odoo_test_db> -u {odoo_addons} --test-tags {odoo_test_tags} --stop-after-init` |
+| test_report | để trống — `odoo-bin` không xuất JUnit XML; dự án chạy qua `pytest-odoo` → như pack python |
 | lint | `pylint --load-plugins=pylint_odoo --disable=all --enable=odoolint <addon>` (nếu đã cài `pylint-odoo`) + `ruff check` |
 | lint_changed | `ruff check {files}` |
 | scip_index | để trống — ORM động (`env['x.y']`, `_inherit`, gọi theo tên chuỗi) SCIP không phân giải được; impact dùng grep |

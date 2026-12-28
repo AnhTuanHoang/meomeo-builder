@@ -12,6 +12,7 @@ Dependency `fastapi`. ORM: `sqlalchemy` / `sqlmodel`; migration: `alembic` (có 
 |---|---|
 | test | `pytest` |
 | test_changed | `pytest {test_files}` |
+| test_report | `pytest --junitxml={report}/junit.xml` |
 | lint | `ruff check . && mypy app` (nếu đã cấu hình mypy) |
 | migration check | `alembic check` (alembic ≥ 1.9) — model đổi mà chưa có revision → fail |
 | scip_index | `npx -y @sourcegraph/scip-python index . --output .sdlc/index/index.scip` — tùy chọn, chạy trong venv dự án (cần `pip` và Node) |

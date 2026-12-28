@@ -21,7 +21,7 @@
 **Quy ước cột**
 - **タイプ/Type**: `正常系/Normal` · `異常系/Abnormal` · `境界値/Boundary`
 - **Kỹ thuật** (chỉ nhóm A): `example` (mặc định) · `property` (bất biến / round-trip, thư viện property-based của stack) · `snapshot` (output có cấu trúc ổn định) · `fuzz` (input không tin cậy, chỉ khi `config.test.fuzz.enabled`) · `model` (chạy lại đường lỗi TLA+ trong bảng Counterexample của DD; Refer ghi `INV-xxx CE-<lần>`). `property` / `fuzz`: cột Nội dung cần xác nhận ghi **bất biến** phải luôn đúng, không ghi một giá trị.
-- **Refer**: ID tài liệu cơ sở (DD-xxx, SCR-xxx, API-xxx, REQ-xxx); nhóm A / B ghi thêm vị trí test script (`đường/dẫn/test_file::tên_test`).
+- **Refer**: ID tài liệu cơ sở (DD-xxx, SCR-xxx, API-xxx, REQ-xxx; tiêu chí chấp nhận ghi ID con REQ-xxx.n); nhóm A / B ghi thêm vị trí test script (`đường/dẫn/test_file::tên_test`).
 - **テスト回数/ Số lần test**: số lần đã chạy; chạy lại sau khi sửa BUG → tăng lên 1.
 - **結果/ Kết quả**: `OK` · `NG` · `保留/Blocked` · `未実施/Not-run`. Kết quả `NG` → ghi BUG-xxx ngay sau kết quả, ví dụ `NG (BUG-003)`.
 

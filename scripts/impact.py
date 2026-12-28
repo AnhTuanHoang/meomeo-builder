@@ -16,7 +16,7 @@
      bỏ chỗ khớp chỉ nằm trong comment / chuỗi.
 - Test: test gọi trực tiếp / nhắc tên module + test cùng tên (`test_scope`) + IT / E2E khai `covers:`. File bị ảnh hưởng không có test nào
   → `untested` (cần reviewer / tester probe).
-- ID: task trong state có `files` chứa file đổi → task + chuỗi truy vết lên (DD, REQ...).
+- ID: task trong state (kể cả đã dời sang `.sdlc/archive/`) có `files` chứa file đổi → task + chuỗi truy vết lên (DD, REQ...).
 - `--run`: `stack.commands.test_changed` với test tìm được (không có → `stack.commands.test`).
 Exit: 0 ok · 1 test fail · 2 lỗi.
 """
@@ -278,8 +278,8 @@ def linked_ids(root, files):
     except ValueError:
         return []
     ids = set()
-    for t in c.get(state, "tasks", []) or []:
-        if isinstance(t, dict) and t.get("id") and set(t.get("files") or []) & set(files):
+    for t, _ in c.all_tasks(root, state):
+        if set(t.get("files") or []) & set(files):
             ids |= {str(t["id"])} | g.closure(str(t["id"]))
     return sorted(ids)
 

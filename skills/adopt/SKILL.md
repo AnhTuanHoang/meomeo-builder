@@ -2,7 +2,7 @@
 name: adopt
 description: Đưa hệ thống đang chạy vào quy trình sdlc-builder (một lần, sau init) — tạo bản đồ hệ thống theo stack của dự án, kiểm kê và đối chiếu tài liệu cũ với code, lập kế hoạch xử lý gap, tài liệu hiện trạng có ID, test giữ hành vi hiện tại, đăng ký baseline. Dùng khi người dùng gọi /sdlc-builder:adopt.
 disable-model-invocation: true
-argument-hint: "[source-tree | map | inventory | reconcile | gap-plan | docs | tests | baseline] [<module>…]"
+argument-hint: "[source-tree | map | inventory | reconcile | security | gap-plan | docs | tests | baseline] [<module>…]"
 ---
 
 # /sdlc-builder:adopt — Chuyển dự án có sẵn sang quy trình
@@ -67,6 +67,17 @@ Từng module `full` / `basic`, agent `codebase-analyst` (chỉ đọc) nhận: 
 
 **Không tự chọn bên đúng.** Code chạy không có nghĩa là đúng nghiệp vụ. Câu hỏi ghi theo [questions](../sdlc-core/questions.md) (cột Pha: `adopt` — câu `open` chặn gate của **mọi** pha). Câu của module chưa nằm trong việc sắp làm → hỏi người dùng chuyển `deferred` kèm hạn và người chịu trách nhiệm, để không chặn việc khác. Mục "Chưa rõ" của bản đồ phải mở code xác minh trước khi thành câu hỏi. Phiên chính ghi bảng vào `<paths.docs>/system-overview/reconcile/<module>.md`.
 
+## 3a. Quét bảo mật
+
+Theo [`security`](../security/SKILL.md) mục 1 và 3, trên **toàn hệ thống** — kể cả module độ sâu `map`: module không định sửa vẫn đang chạy.
+
+1. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/security_scan.py` (deps + sast + secret). Loại nào không `ok` → ghi trạng thái vào `adoption.md`, **chưa quét ≠ không có lỗi**; tool thiếu → đưa lệnh cài, đi tiếp bước sau được. DAST không chạy ở đây; người dùng muốn → `/sdlc-builder:security dast`.
+2. Package độc hại (`MAL-`), secret lộ → báo người dùng **ngay**, không đợi hết bước.
+3. Hệ thống cũ thường có hàng trăm phát hiện → gom trước, phân loại sau: `deps` theo package (một lần nâng phiên bản xử lý nhiều CVE), `sast` theo rule × module. Giao `reviewer` xác minh mọi nhóm `critical`, nhóm `major` của module `full` / `basic`; còn lại ghi "chưa xác minh".
+4. Lỗi thật → BUG; báo nhầm → người dùng quyết, bỏ qua có lý do bằng cơ chế của tool. `# nosemgrep` là sửa file code → để lại thành việc trong gap-plan, không làm trong adopt.
+
+Không sửa code, không nâng phiên bản dependency trong lúc adopt.
+
 ## 3b. Kế hoạch xử lý gap
 
 Phiên chính lập `<paths.docs>/system-overview/gap-plan.md` theo [template](../../templates/dev/gap-plan.md) (tìm template: [doc-writing](../sdlc-core/doc-writing.md)), **chỉ gom từ kết quả đã có**, không quét lại source:
@@ -78,10 +89,13 @@ Phiên chính lập `<paths.docs>/system-overview/gap-plan.md` theo [template](.
 | `reconcile/<module>.md` | Tài liệu có, code không · mâu thuẫn | Dẫn câu hỏi `Q-…`; đã trả lời → BUG, yêu cầu mới, hoặc sửa tài liệu theo câu trả lời |
 | `system-map.md`, mục "Chưa rõ" | Frontend gọi API không thấy · API không thấy nơi dùng | Mở code xác minh trước; đúng là lệch → câu hỏi hoặc BUG; chưa xác minh → ghi "chưa xác minh" |
 
+| `test-reports/security/*.md` | Lỗ hổng dependency (một dòng mỗi package) · lỗi source (một dòng mỗi rule × module) · loại chưa quét được | Dẫn `BUG-…`, phiên bản cần nâng; chưa quét → cài tool, `/sdlc-builder:security` |
+
 - ID `GAP-<MÃ>-001`, `<MÃ>` = mã owner như câu hỏi ([questions](../sdlc-core/questions.md)). Nguồn nào chưa có, module nào chưa đối chiếu → ghi ở bảng đầu file, không coi là không có gap.
 - Claude đề xuất ưu tiên; **người dùng chốt** ưu tiên, người, hạn và gap nào chấp nhận. Chưa chốt → để trống người / hạn, không tự điền.
 - Đã có file → cập nhật tại chỗ: khớp theo module + loại + nội dung, giữ ID và mọi ô người dùng đã điền; gap mới thêm dòng; không xoá dòng. Tham số là module → chỉ dòng của module đó.
 - Trạng thái `xong` chỉ khi có bằng chứng (tài liệu đã xác nhận, test pass, BUG đã đóng, câu hỏi đã trả lời và đã xử lý theo).
+- **Nợ bảo mật đã biết**: gate chặn mọi phát hiện critical / major nên việc mới sẽ bị khóa bởi lỗi cũ. Sau khi người dùng chốt gap-plan, mọi phát hiện chặn của `deps` / `sast` đã có dòng GAP với người + hạn (hoặc `chấp nhận`) → hỏi người dùng rồi chạy `security_scan.py --accept-known` (hook hiện hộp thoại) → `.sdlc/security-known.json`. Từ đó gate chỉ **cảnh báo** nợ cũ, vẫn chặn phát hiện mới; package độc hại và secret luôn bị chặn. Xử lý xong một phần → quét lại rồi chạy lại lệnh để danh sách co lại; không chạy lại khi báo cáo có phát hiện mới chưa phân loại.
 - Chỉ lập kế hoạch: gap cần sửa code đi qua BUG / CR / `/sdlc-builder:plan`, không sửa trong lúc adopt.
 
 ## 4. Tài liệu hiện trạng
@@ -112,4 +126,4 @@ Từ đó thay đổi đi theo quy trình thường. REQ / BD / DD hiện trạn
 
 ## 7. Kết thúc
 
-Cập nhật `adoption.md`; có `gap-plan.md` → cập nhật trạng thái các gap vừa xử lý (mục 3b); một dòng `runs.log`; convention phát hiện được → đề xuất `memory` (patterns). Nhắc commit `.sdlc/scripts/`, `.sdlc/profile.yaml`, tài liệu. Báo: module xong / còn lại, câu hỏi đang chờ, BUG tìm thấy, gap còn mở theo ưu tiên, độ đúng của bản đồ.
+Cập nhật `adoption.md`; có `gap-plan.md` → cập nhật trạng thái các gap vừa xử lý (mục 3b); một dòng `runs.log`; convention phát hiện được → đề xuất `memory` (patterns). Nhắc commit `.sdlc/scripts/`, `.sdlc/security-known.json`, `.sdlc/profile.yaml`, tài liệu. Báo: module xong / còn lại, câu hỏi đang chờ, BUG tìm thấy, gap còn mở theo ưu tiên, độ đúng của bản đồ.

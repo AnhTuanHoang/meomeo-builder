@@ -19,7 +19,7 @@ argument-hint: "[unit | integration | system | acceptance] [TC-ID ...]"
 
 ## 2. Chạy test
 
-`test unit` / `test integration` chạy **toàn bộ** test của mức (`commands.test`), không giới hạn như health check khi implement — để bắt regression giữa các task.
+`test unit` / `test integration` chạy **toàn bộ** test của mức (`commands.test`), không giới hạn như health check khi implement — để bắt regression giữa các task. Có `stack.commands.test_report` → chạy bằng `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/junit_report.py run` (UI script: `run e2e` khi có `test_report_e2e`): kết quả case có script lấy từ `junit_report.py cases`, không tự suy từ log. Test bị skip **không phải** `OK`.
 
 
 Giao cho agent `tester` (model `orchestration.models.tester`). Prompt gồm: mức test, danh sách test case, lệnh chạy (`commands.test` hoặc lệnh riêng của mức), `config.test.*`, `ids.bug`, quy tắc [`doc-writing`](../sdlc-core/doc-writing.md).

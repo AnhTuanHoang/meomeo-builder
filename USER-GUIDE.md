@@ -207,7 +207,7 @@ Dự án có sẵn tài liệu đã được khách hàng duyệt → lúc `init
 | Việc | Ở đâu | Quy tắc |
 |---|---|---|
 | **Câu hỏi cho khách hàng** | `docs/questions/` (Q-xxx) | Tài liệu chỉ ghi `(chờ Q-xxx)`. Câu `open` **chặn gate** của pha. Trả lời lúc nào cũng được → Claude cập nhật tài liệu liên quan |
-| **Thay đổi tài liệu đã duyệt** | `docs/change-requests/CR-xxx.md` | Không sửa trực tiếp baseline. Tạo CR → phân tích ảnh hưởng → duyệt → cập nhật → review lại |
+| **Thay đổi tài liệu đã duyệt** | `docs/change-requests/CR-xxx.md` | Không sửa trực tiếp baseline. Tạo CR → phân tích ảnh hưởng → duyệt → cập nhật → review lại. CR chỉ đóng được khi mọi phần liên quan đã sửa hoặc bạn xác nhận không cần sửa |
 | **Quyết định, bài học** | `.sdlc/memory/decisions.md` (DEC), `patterns.md` (PAT) | DEC chỉ cho quyết định đổi cách chạy plugin / quy trình hoặc cực lớn; quyết định khác nằm trong SRS, thiết kế (quy tắc chung → Quy ước chung của thiết kế cơ bản), ADR. Claude đề xuất ghi; bạn đồng ý mới ghi. Tìm lại: `/sdlc-builder:memory search <từ khóa>` |
 | **Truy vết** | `test-design/traceability-matrix.md` | REQ ↔ BD/DD/SCR ↔ test case ↔ TASK ↔ kết quả; Claude tự cập nhật |
 | **Biên bản họp** | `docs/meeting-notes/` | Quyết định → DEC, câu hỏi → Q |
@@ -274,9 +274,13 @@ Runner (`formal.tla.runner: auto`): **statechart** của pstack nếu đã cài 
 | Import boundary (lớp nào được import lớp nào) | import-linter / dependency-cruiser / ArchUnit — tạo bằng `/sdlc-builder:implement conventions` | như rule tĩnh (khi có file cấu hình); ArchUnit chạy cùng test |
 | Dead code / unused export | vulture / knip (`rules.py --deadcode`) | `review code`, chỉ báo phần liên quan file đã đổi |
 | Mô hình TLA+ | `scripts/tla_check.py` | `design detail` |
+| Bảo mật: dependency, source, secret, app đang chạy | `scripts/security_scan.py [deps\|sast\|secret\|dast]` | `security`, `review code`, `test system` (dast, khi có target), `release` |
+| Kết quả test thật (JUnit XML) của từng test case | `scripts/junit_report.py run [<bộ>] \| cases` | `review code`, `test`, gate, ma trận truy vết |
+| CR còn sót phần nào (tài liệu, test, TASK, tên cũ trong code) | `scripts/cr_check.py impact \| open \| check \| ack` | tạo / đóng CR, gate |
+| Một trường khớp giữa DB / API / màn hình / DD / check spec; API và bảng khớp code; code thuộc TASK | `scripts/spec_check.py fields \| code \| files` | `design`, `implement`, `review`, gate |
 | Phạm vi ảnh hưởng của thay đổi (symbol đổi → nơi gọi → test phủ → chạy; file bị ảnh hưởng chưa có test) | `scripts/impact.py [--base ref \| --files …] [--run]` | `review code` (có chạy test), `analyze impact` (không chạy) |
 | Bản đồ màn hình → API → hàm xử lý → bảng (đọc sẵn FastAPI, Vue 3; stack khác: `stack.commands.system_map` của dự án), chỗ frontend và backend lệch nhau | `scripts/system_map.py [thư mục source]` | `analyze overview` |
-| Phát hiện review có thật không (lệnh repro fail khi lỗi còn, pass khi đã sửa) | `scripts/repro.py <báo cáo review> [--expect pass]` | `review code`, sau mỗi vòng sửa |
+| Phát hiện review có thật không (lệnh repro fail khi lỗi còn, pass khi đã sửa) | `scripts/repro.py <báo cáo review>` liệt kê lệnh → `--run <mã> [--expect pass]` chạy (hộp thoại hiện các lệnh để bạn duyệt) | `review code`, sau mỗi vòng sửa |
 
 **Review code — phát hiện phải tái hiện được, ảnh hưởng phải được chạy.** `review code` chạy `impact.py` trên diff: test của mọi nơi gọi symbol đã đổi được chạy thật; file bị ảnh hưởng mà chưa có test nào được giao reviewer đọc kỹ. Mỗi phát hiện `critical` / `major` phải kèm **repro** — lệnh (hoặc test reviewer viết trong báo cáo) fail khi lỗi còn. `repro.py` chạy chúng: không fail → phát hiện hạ thành câu hỏi, không chặn gate. Sau khi sửa, repro thành test hồi quy và phải pass. Tắt: `review.require_repro: false`. Thêm reviewer "phá diff" (tốn token hơn): `review.adversarial.enabled: true`, `models: [opus, sonnet]`.
 
@@ -364,8 +368,9 @@ Claude tự chọn khi không hỏi bạn (phương án, thứ tự task, áp d�
 | `/sdlc-builder:release` | Release note, triển khai, rollback; bản UAT trung gian (release note); chốt version → archive + chu kỳ mới (đổi loại dự án được) | `<phiên bản>` · `uat [phiên bản]` · `close <phiên bản>` |
 | `/sdlc-builder:status` | Tiến độ, cảnh báo, bước tiếp | `ngắn` · `đầy đủ` · `flow` · `flow <pha>` · `flow <command>` (các bước bên trong command) |
 | `/sdlc-builder:memory` | Quyết định, bài học | `search <từ khóa>` · `record` · `lessons` · `migrate` |
+| `/sdlc-builder:security` | Kiểm tra bảo mật: quét, phân loại, tạo BUG | (trống = `deps` + `sast` + `secret`, thêm `agentic` khi dự án có agent) · `deps` · `sast` · `secret` · `agentic` · `dast <URL>` |
 | `/sdlc-builder:trace` | Ma trận truy vết | `check` · `update` · `rebuild` · `<ID>` |
-| `/sdlc-builder:adopt` | Đưa hệ thống đang chạy vào quy trình (một lần, sau `init`; làm theo module, chạy lại để làm tiếp) | `source-tree` · `map` · `inventory` · `reconcile` · `gap-plan` · `docs` · `tests` · `baseline` · `<module>` |
+| `/sdlc-builder:adopt` | Đưa hệ thống đang chạy vào quy trình (một lần, sau `init`; làm theo module, chạy lại để làm tiếp) | `source-tree` · `map` · `inventory` · `reconcile` · `security` · `gap-plan` · `docs` · `tests` · `baseline` · `<module>` |
 | `/sdlc-builder:analyze` | Phân tích codebase có sẵn | `overview [<module>]` · `source-tree [update] [<thư mục>]` · `impact <REQ/BUG/CR>` |
 | `/sdlc-builder:migrate-plan` | Kế hoạch migration | `inventory` · `mapping` · `strategy` · `verify` · `cutover` |
 | `/sdlc-builder:export` | Xuất Markdown → `.xlsx` hoặc slide (HTML / `.pptx`) | `<file.md \| thư mục>` · `--slides [html\|pptx]` · `--template` · `--out` |
@@ -500,6 +505,15 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 | Muốn biết pha hiện tại đã đủ điều kiện gate chưa (không tốn token) | `python3 <plugin>/scripts/gate_check.py [pha] [--increment INC-xx]` — ❌ máy phát hiện, ⚠️ cảnh báo, 👤 tiêu chí reviewer đánh giá. `/sdlc-builder:review` tự chạy nó trước reviewer |
 | Hook implement báo vi phạm rule (`rules`) mà code đúng có chủ đích | Thêm `sdlc-allow: <ID> <lý do>` tại dòng đó; rule sai với dự án → ghi đè mục Rule tĩnh trong pack dự án (không có `(+)` = thay hẳn) |
 | Công cụ rule chưa cài (ruff, eslint, vulture, knip) | `rules.py` báo "bỏ qua — công cụ chưa cài", không chặn; cài vào dev dependency để rule có hiệu lực |
+| Gate báo `security` ❌ | Xem `test-design/test-reports/security/<loại>.md`: sửa hoặc bỏ qua có lý do (`/sdlc-builder:security` mục 3) rồi quét lại. `code đã đổi sau lần quét` → chỉ cần quét lại |
+| Gate báo `test-report` ❌ / ⚠️ | Chưa có báo cáo hoặc code đã đổi → `python3 <plugin>/scripts/junit_report.py run`. `chưa khai stack.commands.test_report` → thêm lệnh theo `skills/sdlc-core/stacks.md`. "không có trong báo cáo" → sửa cột Refer (`file::tên`) hoặc đặt ID vào tên test |
+| "Chưa gọi implementer: pha cần trước chưa duyệt" | Duyệt pha được nêu (`/sdlc-builder:review <pha>`). Muốn vượt → yêu cầu ghi `gate_override` kèm lý do, bấm đồng ý ở hộp thoại. Tắt: `hooks.phase_guard: false` |
+| Hộp thoại "implementer sửa … (test có sẵn)" | Chỉ đồng ý khi yêu cầu / đặc tả test đổi thật. Test fail do code → từ chối, để agent sửa code |
+| Mở phiên báo "Tài liệu đã duyệt bị đổi qua Bash" / "Hook lỗi" | Xem `git diff` tài liệu được nêu: khôi phục hoặc tạo CR. Hook lỗi = kiểm tra bị bỏ qua, chi tiết ở `.sdlc/state/runs.log` |
+| Gate báo "tiêu chí chấp nhận chưa có test nào ghi ID này" | Thêm test case ghi `REQ-xxx.n` ở cột liên kết / Refer (`/sdlc-builder:qa`). Xem tiêu chí nào có test: `trace_check.py chain REQ-xxx` |
+| Gate báo `fields` / `code-spec` / `task-files` | `python3 <plugin>/scripts/spec_check.py fields` (hoặc `code`, `files`) để xem đủ. Sửa bên sai; khác có chủ đích → ghi `[khác: lý do]` ngay trên dòng bảng (tài liệu đã duyệt → qua CR) |
+| Không đóng được CR / gate báo `change-request` | `python3 <plugin>/scripts/cr_check.py check CR-xxx` liệt kê phần còn lại: sửa, hoặc xác nhận không cần sửa kèm lý do. "chưa có mốc" → CR mở từ trước: `cr_check.py open CR-xxx <mục> --base <commit trước khi sửa>` |
+| Dự án dùng hệ agentic khác Microsoft Agent Framework | Tạo `.sdlc/packs/<tên>.md` có mục `## Checklist agentic`, ghi vào `stack.packs`; cần quy trình riêng → skill của dự án hoặc `/sdlc-builder:create-flow security`. Mẫu: `skills/security/agentic.md` mục 6 |
 | Muốn tắt rule tĩnh trong hook | `health_check.code` bỏ `rules` |
 | Ma trận truy vết lệch / sau khi merge nhánh | `python3 <plugin>/scripts/trace_check.py rebuild` xem diff → `--write`; `check` xem khoảng trống; `chain <ID>` xem ảnh hưởng |
 | Khách hàng cần Excel | `/sdlc-builder:export <file.md>` → `.xlsx`. Màn hình / sơ đồ được vẽ lại bằng ô Excel, hoặc `office.drawing: handoff` để Claude in Excel vẽ. Template Excel của dự án: đặt vào `office.template_dir` (mặc định `.sdlc/templates/`, vd `design/screen-design.xlsx` + `.map.json`), xem `skills/export/map-format.md`. Sửa `.md` rồi xuất lại, không sửa tay file Excel |
@@ -519,6 +533,7 @@ Không nhớ bước tiếp? → `/sdlc-builder:status` luôn ghi **Bước ti�
 | Test plan, test case, báo cáo, bug | `test-design/` |
 | **Kết quả Unit test của bạn** | `test-design/test-results/<tên bạn>/` — mỗi người một thư mục, không sửa test spec chung |
 | Mô hình TLA+ của DD, kết quả kiểm | `docs/03-detail-design/models/` (`*.tla`, `*.cfg`, `*.result.json`, `*.report.md`, `*.chart.mmd`) |
+| Báo cáo quét bảo mật | `test-design/test-reports/security/` |
 | Báo cáo mutation | `test-design/test-reports/mutation-<mức>-<ngày>.md` |
 | Code convention, mô tả cây source | `docs/dev/code-conventions.md`, `docs/dev/source-tree.md` |
 | Trạng thái, cấu hình, review, memory | `.sdlc/` |

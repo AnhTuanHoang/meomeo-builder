@@ -17,6 +17,7 @@
 ## 2. Lý do
 
 ## 3. Phân tích ảnh hưởng
+<!-- Điền từ `cr_check.py impact <ID | file.md>…`; bổ sung phần script không thấy (nhắc tới mà không ghi ID, file ngoài repo). -->
 
 | Loại | Mục bị ảnh hưởng | Thay đổi cần làm |
 |---|---|---|
@@ -41,6 +42,7 @@
 <!-- CR này là bản ghi quyết định. Chỉ ghi DEC khi CR đổi cách chạy plugin / quy trình hoặc là thay đổi cực lớn. -->
 
 ## 7. Thực hiện
+<!-- Từ `cr_check.py check CR-xxx`. Trạng thái: đã sửa / không cần sửa (người xác nhận + lý do). Còn mục trống thì chưa đóng được CR. -->
 
 | Mục | Trạng thái | Phiên bản tài liệu mới |
 |---|---|---|

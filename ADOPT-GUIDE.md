@@ -36,6 +36,7 @@ Chạy `/sdlc-builder:adopt` để đi lần lượt, hoặc `/sdlc-builder:adop
 | 2. `inventory` | Kiểm kê tài liệu, test, module; đề xuất độ sâu | **Chốt độ sâu từng module** | `docs/system-overview/adoption.md` |
 | — (tự chạy) | Lập hiện trạng toàn hệ thống | — | `docs/system-overview/` |
 | 3. `reconcile` | So tài liệu cũ với code | **Trả lời câu hỏi** | `docs/system-overview/reconcile/`, `docs/questions/` |
+| 3a. `security` | Quét dependency, source, secret của toàn hệ thống; xác minh, tạo BUG | Cài tool còn thiếu; đổi key bị lộ; **quyết báo nhầm** | `test-design/test-reports/security/` |
 | 3b. `gap-plan` | Gom chỗ thiếu, chỗ lệch thành danh sách việc, đề xuất cách xử lý | **Chốt ưu tiên, người, hạn** | `docs/system-overview/gap-plan.md` |
 | 4. `docs` | Lập REQ / BD / DD / SCR hiện trạng, review với code | **Xác nhận nội dung** | Tài liệu theo thư mục chuẩn |
 | 5. `tests` | Gắn ID cho test cũ, viết test giữ hành vi hiện tại, chạy thử | Chuẩn bị môi trường test | `test-design/`, test script |
@@ -77,11 +78,18 @@ Module `map` làm sâu sau, khi có thay đổi chạm tới: sửa độ sâu t
 
 Câu còn `open` chặn gate của **mọi** pha → câu thuộc module chưa làm tới nên chuyển `deferred`.
 
+### Bước 3a — quét bảo mật
+
+- Quét cả module `map`: không định sửa nhưng vẫn đang chạy.
+- Tool chưa cài → loại đó ghi "chưa quét", không có nghĩa là an toàn. Cài rồi chạy lại `/sdlc-builder:adopt security`.
+- Hệ thống cũ thường ra nhiều phát hiện. Không cần sửa hết ngay: đưa vào `gap-plan.md` với người + hạn, rồi đồng ý ghi vào `.sdlc/security-known.json`. Gate khi đó chỉ cảnh báo lỗi cũ, vẫn chặn lỗi **mới**.
+- Package độc hại và secret lộ không đưa vào danh sách này được — phải xử lý.
+
 ### Bước 3b — kế hoạch xử lý gap
 
 `adoption.md` cho biết adopt làm tới đâu; `gap-plan.md` là danh sách chỗ hệ thống còn thiếu hoặc lệch, dùng tiếp sau khi adopt xong.
 
-- Claude lấy gap từ bản đồ, kiểm kê và đối chiếu, kèm bằng chứng. Bạn chốt ưu tiên, người, hạn.
+- Claude lấy gap từ bản đồ, kiểm kê, đối chiếu và quét bảo mật, kèm bằng chứng. Bạn chốt ưu tiên, người, hạn.
 - Không xử lý gap nào → chuyển `chấp nhận`, ghi lý do và người đồng ý.
 - Module chưa đối chiếu được ghi riêng: chưa biết có gap hay không.
 - Chạy lại `/sdlc-builder:adopt gap-plan` để cập nhật; ô bạn đã điền được giữ nguyên.
@@ -125,6 +133,7 @@ Hệ thống lớn: làm trọn một module nhỏ trước, xem chất lượng
 
 - [ ] Mọi module có độ sâu; module `full` / `basic` có đủ cột `xong` trong `adoption.md`.
 - [ ] Không còn câu hỏi `open`.
+- [ ] Đã quét bảo mật đủ `deps`, `sast`, `secret`; không còn package độc hại, secret lộ.
 - [ ] Mỗi gap trong `gap-plan.md` có ưu tiên, và có người + hạn hoặc là `chấp nhận`.
 - [ ] Test giữ hành vi pass trên code hiện tại.
 - [ ] `/sdlc-builder:trace check` không báo mồ côi / ID treo.
@@ -141,5 +150,6 @@ Từ đây mọi thay đổi đi qua `/sdlc-builder:plan`; tài liệu đã khó
 | Bản đồ ra 0 API / màn hình | Kiểm tra `paths.source` trong `.sdlc/profile.yaml`; đúng rồi → `/sdlc-builder:adopt map` để tạo script |
 | `system_map của dự án … lỗi` | Script của dự án in sai dữ liệu; thông báo có mục và file sai → `/sdlc-builder:adopt map` để sửa |
 | Gate của việc mới bị chặn bởi câu hỏi adopt | Trả lời, hoặc chuyển `deferred` kèm hạn và người chịu trách nhiệm |
+| Gate việc mới bị chặn bởi lỗi bảo mật cũ | Đưa lỗi vào `gap-plan.md`, chốt người + hạn, rồi đồng ý ghi nợ đã biết (`/sdlc-builder:adopt gap-plan`) |
 | Test giữ hành vi fail | Sửa test hoặc tài liệu hiện trạng cho đúng code; không sửa code ở bước này |
 | Truy vết đòi TASK cho mục cũ | Thiếu `[as-is]` trên **chính dòng** định nghĩa ID |

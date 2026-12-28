@@ -85,6 +85,7 @@ Quy tắc chung toàn hệ thống (định dạng ngày giờ, đa ngôn ngữ,
 
 ## 5. Kết thúc
 
+- `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spec_check.py fields`: một trường ghi khác nhau giữa DB / API / màn hình / DD / check spec → sửa cho khớp trước khi review; khác có chủ đích → `[khác: lý do]` trên dòng đó. Để máy nối được: cột Đích / Nguồn ghi `bảng.cột`, tên hạng mục giống nhau giữa đặc tả SCR, DD và check spec.
 - State: pha design → `in-review`, `outputs` (hybrid `screen` / `detail`: `increments[].phases` của increment đó).
 - [`traceability`](../sdlc-core/traceability.md) add: BD/DD/SCR vào dòng REQ; check → REQ chưa có thiết kế.
 - Bước tiếp: `/sdlc-builder:review design` (hybrid: `review design screen INC-xx` / `review design detail INC-xx`). V-Model: song song `/sdlc-builder:qa system` (sau basic) hoặc `qa integration` + `qa unit` (sau detail).
