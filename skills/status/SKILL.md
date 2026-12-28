@@ -93,7 +93,7 @@ Bước tiếp: /sdlc-builder:implement next (INC-01) · /sdlc-builder:review de
 
 `flow <id pha>` → thêm chi tiết của pha đó: `requires`, `outputs`, danh sách `exit_criteria` đầy đủ.
 
-`flow <command>` (init / plan / design / qa / implement / test, hoặc command của dự án) → các **bước bên trong** command, đọc từ flow đã ghép (`.sdlc/flows/<command>.yaml` của dự án → `${CLAUDE_PLUGIN_ROOT}/flows/<command>.yaml` — [flows/README.md](../../flows/README.md#flow-của-dự-án--sửa-bước-thêm-command)); bước đến từ dự án đánh dấu `(dự án)`, bước bị `remove` không vẽ: mỗi bước một dòng `id — say`, kèm điều kiện (`condition`), vòng lặp / song song, file ghi (`writes`), cách tự sửa (`on_fail`, `on_error`: khối + số lần). Bước `hook:` ghi "(tự động)".
+`flow <command>` (init / adopt / plan / design / qa / implement / test / security, hoặc command của dự án) → các **bước bên trong** command, đọc từ flow đã ghép (`.sdlc/flows/<command>.yaml` của dự án → `${CLAUDE_PLUGIN_ROOT}/flows/<command>.yaml` — [flows/README.md](../../flows/README.md#flow-của-dự-án--sửa-bước-thêm-command)); bước đến từ dự án đánh dấu `(dự án)`, bước bị `remove` không vẽ: mỗi bước một dòng `id — say`, kèm điều kiện (`condition`), vòng lặp / song song, file ghi (`writes`), cách tự sửa (`on_fail`, `on_error`: khối + số lần). Bước `hook:` ghi "(tự động)".
 
 ## 5b. `decisions` — nhật ký quyết định
 

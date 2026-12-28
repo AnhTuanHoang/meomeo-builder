@@ -13,6 +13,7 @@ extends: — · options: `ui_kit` (lấy từ `profile.ui.kit`), `state` (pinia 
 | build | `npm run build` (thường là `vue-tsc -b && vite build`) |
 | test | `npx vitest run` |
 | test_changed | `npx vitest related {files} --run --passWithNoTests` |
+| test_report | `npx vitest run --reporter=default --reporter=junit --outputFile.junit={report}/junit.xml` |
 | lint | `npm run lint` (eslint + `eslint-plugin-vue`) && `npx vue-tsc --noEmit` |
 | lint_changed | `npx eslint {files}` |
 | format | `npx prettier --write .` — chỉ khi dự án đã có prettier |

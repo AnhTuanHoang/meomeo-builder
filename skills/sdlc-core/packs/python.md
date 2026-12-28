@@ -12,6 +12,7 @@ extends: — · options: `python_version`
 |---|---|
 | test | `pytest` |
 | test_changed | `pytest {test_files}` |
+| test_report | `pytest --junitxml={report}/junit.xml` |
 | lint | `ruff check .` (+ `mypy .` nếu dự án đã cấu hình mypy) |
 | lint_changed | `ruff check {files}` |
 | format | `ruff format .` — chỉ khi dự án đã dùng ruff/black |

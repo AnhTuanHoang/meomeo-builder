@@ -7,7 +7,7 @@
 | Mục | Nội dung |
 |---|---|
 | Cập nhật | YYYY-MM-DD · commit `<sha ngắn>` |
-| Nguồn | <!-- system-map.md, adoption.md, reconcile/<module>.md đã dùng; nguồn nào chưa có → ghi rõ --> |
+| Nguồn | <!-- system-map.md, adoption.md, reconcile/<module>.md, test-reports/security/ đã dùng; nguồn nào chưa có → ghi rõ --> |
 | Module chưa đối chiếu | <!-- chưa đối chiếu = chưa biết có gap hay không, không phải "không có gap" --> |
 
 ## 1. Tổng hợp
@@ -20,7 +20,8 @@
 
 ## 2. Danh sách gap
 
-<!-- Loại: thiếu tài liệu | thiếu test | tài liệu lệch code | FE–BE lệch | API không rõ còn dùng | khác.
+<!-- Loại: thiếu tài liệu | thiếu test | tài liệu lệch code | FE–BE lệch | API không rõ còn dùng | bảo mật | khác.
+     Bảo mật: một dòng mỗi package (dependency) hoặc mỗi rule × module (source), kèm số phát hiện và mức.
      Thiếu tài liệu / thiếu test: một dòng mỗi module mỗi loại. Các loại còn lại: một dòng mỗi chỗ lệch.
      Bằng chứng: `file:dòng`; thứ còn thiếu → thư mục / file nguồn chưa được phủ. Chưa mở code xác minh → ghi "chưa xác minh".
      Ưu tiên: Cao = nghiệp vụ quan trọng, bảo mật, dữ liệu, hoặc module sắp sửa · Trung bình = còn dùng, chưa sửa ngay · Thấp = ổn định, ít đổi.

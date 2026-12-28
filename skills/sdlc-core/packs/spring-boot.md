@@ -13,6 +13,7 @@ extends: — · options: `java_version`, `spring_boot_version`, `build` (maven |
 | build | `./mvnw -B package -DskipTests` | `./gradlew build -x test` |
 | test | `./mvnw -B test` | `./gradlew test` |
 | test_changed | `./mvnw -B test -Dtest={test_classes_csv} -Dsurefire.failIfNoSpecifiedTests=false` | `./gradlew test {gradle_tests}` |
+| test_report | `./mvnw -B test` + `test.junit_paths: ["**/target/surefire-reports/*.xml"]` | `./gradlew cleanTest test` + `test.junit_paths: ["**/build/test-results/**/*.xml"]` |
 | lint | `./mvnw -B verify -DskipTests` (checkstyle / spotbugs nếu đã cấu hình) | `./gradlew check -x test` |
 | format | `./mvnw spotless:apply` (nếu có spotless) | `./gradlew spotlessApply` |
 | scip_index | `cs launch com.sourcegraph:scip-java_2.13:latest.stable -- index --output .sdlc/index/index.scip` — tùy chọn; cần [coursier](https://get-coursier.io), **JDK** (có `javac`) và `mvn` / `gradle` trên PATH; chạy `clean verify` nên chậm như một lần build | như Maven |

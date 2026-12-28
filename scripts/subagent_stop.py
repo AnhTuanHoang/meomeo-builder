@@ -82,7 +82,7 @@ def check_code(root, profile, config, inp=None):
 
 PLACEHOLDER = re.compile(r"YYYY-MM-DD|<Tên [^>]*>|<mã dự án>|\b(REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR|INV)-(?:[A-Z0-9]+-)?0xx\b")
 TEMPLATE_MARK = "<!-- Template: templates/"
-DEF_HEADING = re.compile(r"^#{2,4}\s+((?:REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR|INC|ADR)-(?:[A-Z0-9]+-)?\d+)\b", re.M)
+DEF_HEADING = re.compile(r"^#{2,4}\s+((?:REQ|BD|DD|SCR|API|UT|IT|ST|AT|TASK|BUG|CR|INC|ADR)-(?:[A-Z0-9]+-)?\d+(?:\.\d+)?)\b", re.M)
 WAIT_Q = re.compile(rf"\(chờ ({c.Q_ID})\)")
 MSG_REF = re.compile(r"\b([EWICS]\d{4})\b")
 REQ_REF = re.compile(r"\bREQ-(?:[A-Z0-9]+-)?\d{3,}\b")
@@ -396,4 +396,5 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception:
+        c.log_hook_error()
         sys.exit(0)

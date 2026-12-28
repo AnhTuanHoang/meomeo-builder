@@ -7,9 +7,12 @@ Nhiều người làm song song trên git → tách theo câu hỏi "người kh
 | `.sdlc/state.yaml` | ✅ chung | Trạng thái hiện tại: pha, increment, task, bug, CR |
 | `.sdlc/history.log` | ✅ chung | Lịch sử **thay đổi trạng thái** (chỉ thêm dòng) |
 | `.sdlc/locks.json` | ✅ chung | Baseline |
+| `.sdlc/security-known.json` | ✅ chung | Lỗi bảo mật có sẵn đã chốt ở adopt (chỉ `security_scan.py --accept-known` ghi) |
+| `.sdlc/cr/<CR>.json` | ✅ chung | Mốc (commit) lúc mở CR, mục sẽ đổi, xác nhận "không cần sửa" (chỉ `scripts/cr_check.py` ghi) |
 | `.sdlc/state/local.yaml` | ❌ cá nhân | Con trỏ làm việc: `current_increment` |
 | `.sdlc/state/runs.log` | ❌ cá nhân | Nhật ký từng lần chạy command, vòng tự sửa, health check |
 | `.sdlc/state/decisions.tsv` | ❌ cá nhân | Quyết định command tự đưa ra không hỏi người dùng (`scripts/decision.py`) |
+| `.sdlc/state/test-runs/` | ❌ cá nhân | Kết quả test thật (chỉ `scripts/junit_report.py` ghi) |
 | `.sdlc/formal/<mô hình>.json` | ✅ chung | Code mà mô hình TLA+ bao phủ + hash lúc đồng bộ (`scripts/formal_sync.py`) — để cả team thấy mô hình lệch |
 
 `.sdlc/state/` nằm trong `.gitignore`. `.gitattributes` của dự án (init tạo) cho git tự gộp file chỉ-thêm-dòng khi merge:
@@ -71,7 +74,7 @@ bugs:
   - { id: BUG-001, test: ST-004, severity: major, status: open, file: test-design/bugs/BUG-001.md }
 
 change_requests:
-  - { id: CR-001, target: docs/01-requirements/srs.md, reason: "...", status: proposed }   # proposed | approved | done | rejected
+  - { id: CR-001, target: docs/01-requirements/srs.md, reason: "...", status: proposed }   # proposed | approved | done | rejected; done: hook kiểm bằng cr_check.py; TASK của CR ghi mã CR trong links
 ```
 
 ## .sdlc/history.log — lịch sử thay đổi trạng thái (chung)
@@ -112,6 +115,7 @@ JSON mỗi dòng. Command thêm một dòng khi kết thúc (kể cả dừng gi
 {"time": "2026-10-26T09:57:30", "hook": "prompt", "session": "s1", "cmd": null, "text": "sửa lỗi login không redirect", "chars": 28}
 {"time": "2026-10-26T09:59:40", "hook": "agent", "agent": "implementer", "agent_id": "a1b2", "duration_s": 312, "tokens_in": 182000, "tokens_out": 9400, "health": "pass", "heal": 1}
 ```
+`hook: error` = hook gặp lỗi (kiểm tra bị bỏ qua); `hook: baseline` = lệnh Bash đã đổi tài liệu khóa — cả hai được nhắc khi mở phiên.
 `health`: `pass` | `advise` | `exhausted` | `null` (agent không có health check). `heal`: số vòng tự sửa. Tổng hợp: `/sdlc-builder:status metrics` (`scripts/metrics.py`).
 Quá `config.cleanup.session_log.max_lines` → chuyển dòng cũ nhất sang `.sdlc/state/runs-<ngày>.log`.
 

@@ -29,8 +29,8 @@ steps:
     mode: required
 
   - id: breakdown
-    say: Chia task từ DD (một API / màn hình / module mỗi task), người dùng xác nhận
-    uses: self#1.
+    say: Đối chiếu DD với BD / API / DB / code hiện có, rồi chia task từ DD (một API / màn hình / module mỗi task), người dùng xác nhận
+    uses: [self#1., agent:reviewer, script:spec_check.py]
     condition: "args.target == breakdown || state.tasks rỗng (trong phạm vi / increment đang xét)"
     output: [tasks]
     writes: [.sdlc/state.yaml]
@@ -90,7 +90,7 @@ steps:
     mode: required
 
   - id: review-task
-    say: Review code từng task (DD, test case, check spec); lỗi chặn → implementer sửa → test lại → review lại
+    say: Review code từng task, so với yêu cầu gốc từng tiêu chí (trace_check brief, DD, test case, check spec); lỗi chặn → implementer sửa → test lại → review lại
     uses: [self#4., agent:reviewer]
     condition: "config.implement.review_each_task == true"
     loop: target_tasks
@@ -110,7 +110,7 @@ steps:
 
   - id: needs-design-change
     say: Agent báo thiết kế sai / thiếu → CR cho DD, quay lại design detail
-    uses: [ref:sdlc-core/SKILL.md#Thủ tục mở đầu, template:common/change-request.md]
+    uses: [ref:sdlc-core/SKILL.md#Thủ tục mở đầu, script:cr_check.py, template:common/change-request.md]
     condition: "task_results có needs-design-change"
     mode: optional
 

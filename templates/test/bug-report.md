@@ -12,6 +12,7 @@
 | Test case | <!-- ST-0xx --> |
 | Liên quan | <!-- REQ / BD / DD / SCR / TASK --> |
 | Mức độ | <!-- critical / major / minor --> |
+| CVSS / AIVSS | <!-- chỉ BUG bảo mật: vector + điểm; hệ agentic thêm vector AIVSS:1.0/..., khoảng điểm, mã ASI, người xác nhận; không có → xoá dòng --> |
 | Ưu tiên | <!-- cao / trung bình / thấp --> |
 | Trạng thái | open <!-- open / in-progress / fixed / verified / closed / rejected; verify NG hoặc lỗi tái phát sau closed → quay lại open, tăng Số lần mở lại --> |
 | Số lần mở lại | 0 |

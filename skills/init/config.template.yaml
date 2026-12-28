@@ -12,7 +12,7 @@ i18n:
 safety:
   protected_branches: [main, master, production]
   protected_branch_push: ask      # ask | deny | allow — push thẳng lên protected branch
-  require_confirmation: true      # hook hỏi trước lệnh khó hoàn tác: rm -r/-f, git reset --hard / clean -f / restore,
+  require_confirmation: true      # hook hỏi trước khi chạy lệnh repro của báo cáo review và trước lệnh khó hoàn tác: rm -r/-f, git reset --hard / clean -f / restore,
                                   #   push --force, DROP / TRUNCATE, migrate; export hỏi trước khi ghi đè file
   max_files_per_task: 20          # hook chặn implementer sửa file thứ N+1 → agent dừng, đề xuất chia nhỏ (0 = tắt)
   lock_approved_docs: true        # tài liệu đã được review duyệt (baseline) không được sửa nếu không có change request
@@ -70,6 +70,8 @@ test:
   evidence_dir: test-design/evidence
   personal_results: [unit]        # mức test ghi kết quả vào thư mục cá nhân test-results/<tester>/ thay vì test spec chung
   strategy: pyramid               # pyramid: nhiều UT, ít IT/E2E | trophy: ưu tiên IT/E2E với DB/dịch vụ thật, UT chỉ cho logic thuần
+  junit_paths: []                 # glob JUnit XML khi tool ghi vào chỗ cố định, vd ["**/target/surefire-reports/*.xml"]
+                                  #   (lệnh có {report} thì để trống) — scripts/junit_report.py, gate dòng test-report
   techniques: [property, snapshot]  # kỹ thuật qa-engineer được chọn ngoài example: property | snapshot ([] = chỉ example);
                                   #   `model` (chạy lại counterexample TLA+ của DD) luôn bật khi DD có mô hình
   mutation:                       # mutation testing — đo chất lượng bộ test (pha test, sau khi chạy test tự động)
@@ -79,6 +81,21 @@ test:
   fuzz:                           # fuzzing — điểm nhận input không tin cậy (parser, import file, API public)
     enabled: false                # người dùng tự bật; cần lệnh `fuzz` trong pack (atheris / Jazzer / schemathesis)
     time_budget: 60s              # thời gian chạy tối đa mỗi target
+
+# Bảo mật (/sdlc-builder:security, scripts/security_scan.py) — đổi mục này: hook hỏi người dùng
+security:
+  required: [deps, sast]          # deps | sast | secret | dast — loại phải quét trọn vẹn trên đúng code hiện tại mới qua gate release
+                                  #   ([] = không bắt buộc). Báo cáo đã có mà còn lỗi thuộc review.block_on → chặn ở mọi pha từ implement
+  timeout_seconds: 900            # mỗi lần chạy tool
+  sast:
+    rulesets: [p/default]         # ruleset semgrep (p/owasp-top-ten, p/python...) hoặc thư mục rule trong repo
+  dast:
+    targets: []                   # URL app đang chạy, vd [http://localhost:3000]; active → URL có tham số (?q=1)
+    allow_hosts: []               # host ngoài localhost được phép quét — chỉ hệ thống bạn có quyền kiểm thử, không production
+    tags: [misconfig, exposure]   # nhóm template nuclei, vd thêm cve
+    active: false                 # true: chèn payload (XSS, SQLi, LFI...) vào tham số — có thể làm bẩn dữ liệu của app
+    rate_limit: 50                # request / giây
+    exclude_ids: []               # template nuclei đã xác nhận báo nhầm / chấp nhận rủi ro
 
 # Kiểm chứng hình thức — mô hình TLA+ cho DD phức tạp (/sdlc-builder:design detail, bước model-check: scripts/tla_check.py)
 formal:
@@ -163,11 +180,13 @@ health_check:
 
 # Hook của plugin (hooks/hooks.json) — false để tắt từng hook
 hooks:
-  baseline_lock: true             # chặn sửa tài liệu trong .sdlc/locks.json khi chưa có CR mở khóa
+  baseline_lock: true             # chặn sửa tài liệu trong .sdlc/locks.json khi chưa có CR mở khóa (Edit, lệnh Bash; script sửa → báo ngay sau lệnh)
   readonly_agents: true           # reviewer, codebase-analyst, advisor không được ghi file
   secret_guard: true              # chặn Bash đụng tới .env, *.pem, *.key... ngoài safety.secret_allow
-  control_guard: true             # agent con không ghi .sdlc/state.yaml, locks.json, history.log, config.yaml; phiên chính
-                                  #   duyệt / khóa / mở khóa / đổi gates|safety|hooks|health_check → hộp thoại xin phép người dùng
+  control_guard: true             # agent con không ghi .sdlc/state.yaml, locks.json, history.log, config.yaml, profile.yaml, memory/, packs/, flows/; phiên chính
+                                  #   duyệt / khóa / mở khóa / đổi gates|safety|hooks|health_check|security, stack.commands → hộp thoại xin phép người dùng
+  phase_guard: true               # gọi implementer khi pha cần trước chưa duyệt → chặn; đổi current_phase sai thứ tự → hỏi
+  test_guard: true                # implementer bỏ / đổi / tắt test đã commit → hỏi người dùng
   branch_guard: true              # git push lên safety.protected_branches → hỏi / chặn theo safety.protected_branch_push
   session_context: true           # mở phiên: chèn pha hiện tại, câu hỏi open, bước tiếp
   subagent_context: true          # agent của plugin bắt đầu: chèn quy ước ID, câu hỏi, template

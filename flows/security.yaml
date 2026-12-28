@@ -1,0 +1,84 @@
+command: security
+description: Kiểm tra bảo mật — quét, phân loại phát hiện, xét phân quyền, sửa rồi quét lại (không phải pha, không có gate riêng)
+args:
+  types: deps | sast | secret | agentic | dast — một hoặc nhiều (mặc định deps + sast + secret, thêm agentic khi dự án có agent)
+  targets: URL cho dast (mặc định config.security.dast.targets)
+
+steps:
+  - id: open
+    say: Đọc profile, config, state; xác định loại cần quét
+    uses: ref:sdlc-core/SKILL.md#Thủ tục mở đầu
+    output: [profile, config, state, types]
+    mode: required
+
+  - id: scan
+    say: Quét dependency (osv-scanner), source (semgrep), secret (trivy); loại không chạy trọn vẹn → nói rõ, không coi là sạch
+    uses: [self#1., script:security_scan.py]
+    condition: "types có deps / sast / secret"
+    output: [findings, scan_status]
+    writes: ["{{profile.paths.test_design}}/test-reports/security/"]
+    mode: required
+
+  - id: dast
+    say: Quét app đang chạy (nuclei) — người dùng xác nhận target và chế độ trước khi gửi request
+    uses: [self#2., ask, script:security_scan.py]
+    condition: "types có dast"
+    output: [findings, scan_status]
+    writes: ["{{profile.paths.test_design}}/test-reports/security/"]
+    mode: required
+
+  - id: triage
+    say: Reviewer xác minh từng phát hiện critical / major; lỗi thật → BUG, báo nhầm / chấp nhận rủi ro → người dùng quyết
+    uses: [self#3., agent:reviewer, template:test/bug-report.md, ask]
+    condition: "findings có mức critical / major"
+    output: [bugs]
+    writes: ["{{profile.paths.test_design}}/bugs/", .sdlc/state.yaml]
+    mode: required
+
+  - id: access-review
+    say: Xét phần tool không thấy — phân quyền, truy cập bản ghi của người khác, vượt bước duyệt
+    uses: [self#4., agent:reviewer, template:test/bug-report.md]
+    condition: "types có sast hoặc dast; dự án có API / phân quyền"
+    output: [bugs]
+    writes: ["{{profile.paths.test_design}}/bugs/", .sdlc/state.yaml]
+    mode: optional
+
+  - id: agentic-review
+    say: Hệ có agent — lập bản đồ agent / tool / dữ liệu không tin cậy, tìm đường khai thác theo checklist chung + pack của framework, chấm AIVSS
+    uses: [self#4b., ref:security/agentic.md, script:pack.py, agent:reviewer, script:repro.py, ask, script:aivss.py, template:test/bug-report.md]
+    condition: "types có agentic (gọi rõ, hoặc mặc định khi dự án có agent)"
+    output: [bugs]
+    writes: ["{{profile.paths.test_design}}/test-reports/security/agentic.md", "{{profile.paths.test_design}}/bugs/", .sdlc/state.yaml]
+    mode: required
+
+  - id: fix
+    say: Người dùng chọn BUG sửa ngay; mỗi BUG một TASK bugfix qua implement (test tái hiện, review)
+    uses: [self#5., ask, command:implement]
+    condition: "bugs không rỗng"
+    output: [fixed_bugs]
+    writes: [.sdlc/state.yaml]
+    mode: optional
+
+  - id: rescan
+    say: Quét lại đúng các loại đã chạy để xác nhận hết lỗi và báo cáo khớp code hiện tại
+    uses: [self#5., script:security_scan.py]
+    condition: "fixed_bugs không rỗng, hoặc vừa thêm cấu hình bỏ qua ở bước triage"
+    output: [findings, scan_status]
+    writes: ["{{profile.paths.test_design}}/test-reports/security/"]
+    mode: required
+
+  - id: close
+    say: Bảng tổng hợp theo loại, ghi runs.log
+    uses: self#6.
+    writes: [.sdlc/state/runs.log]
+    mode: required
+
+on_success:
+  message: |
+    {{report}}
+    Security: {{scan_status}} — còn {{critical}} critical · {{major}} major · {{minor}} minor; {{bug_count}} BUG mới, {{fixed_count}} đã sửa.
+    Bước tiếp: còn BUG → /sdlc-builder:implement · sạch → {{next}}
+
+on_error:
+  max_retries: 1
+  message: "{{report}}\n⚠️ {{failed_step}}: {{error}} — kết quả quét chưa đủ để kết luận là sạch."

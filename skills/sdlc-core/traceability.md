@@ -28,10 +28,14 @@ Cập nhật: 2026-10-22 — quản lý bởi sdlc-builder, không sửa tay c�
 
 Để script đọc đúng: định nghĩa ID bằng heading bắt đầu bằng ID (`### DD-001: ...`), dòng bảng có ô đầu là ID, hoặc tên file bắt đầu bằng ID; ghi liên kết lên (REQ / BD / DD / INV) ngay trong khối định nghĩa hoặc ở bảng đầu file (vd "Cơ sở", "BD liên quan").
 
+**Tiêu chí chấp nhận** `REQ-001.1` (dòng bảng / gạch đầu dòng / heading trong khối REQ-001): từ pha qa, tiêu chí nào chưa có test ghi đúng ID đó → khoảng trống; ID trùng hoặc nhắc tiêu chí không tồn tại cũng bị báo. REQ không có ID con → xét như trước. Xem: `trace_check.py chain REQ-001`.
+
 **Mục hiện trạng** (`/sdlc-builder:adopt` lập từ code đang chạy): `[as-is]` trên chính dòng định nghĩa → `check` không đòi thiết kế / test / TASK cho mục đó, vẫn xét mồ côi và ID treo. Thay đổi chạm tới mục nào → bỏ `[as-is]` ở mục đó. Không dùng `[as-is]` cho yêu cầu mới.
 
+**Task đã archive** (`.sdlc/archive/**/state*.yaml`): vẫn nằm trong đồ thị, ma trận và `impact.py`; không bị xét mồ côi / ID treo. REQ cũ sửa ở chu kỳ mới vẫn tính là đã có TASK nhờ task cũ → tạo TASK mới theo CR, đừng dựa vào `check`.
+
 - **add**: thêm ID mới vào đúng dòng REQ. ID tham chiếu REQ chưa có trong ma trận → thêm dòng REQ đó.
-- **update-results**: từ kết quả của `test` / `implement`, cập nhật cột Kết quả. UT: tổng hợp từ **mọi** `test-results/*/` (dòng mới nhất mỗi case — [test-results.md](test-results.md)), không đọc cột kết quả của test spec UT.
+- **update-results**: có báo cáo test thật đúng code hiện tại → `trace_check.py rebuild --write` tự tính cột Kết quả (case có script theo báo cáo, case thủ công theo dòng người ghi), không sửa tay. Chưa có → từ kết quả của `test` / `implement`, cập nhật cột Kết quả. UT: tổng hợp từ **mọi** `test-results/*/` (dòng mới nhất mỗi case — [test-results.md](test-results.md)), không đọc cột kết quả của test spec UT.
 - **check** — báo khoảng trống theo mức của pha hiện tại:
   - REQ chưa có thiết kế (sau design), chưa có test case (sau qa), chưa có TASK (sau implement), chưa chạy/fail (sau test).
   - ID mồ côi: BD/DD/test case không liên kết tới REQ nào.

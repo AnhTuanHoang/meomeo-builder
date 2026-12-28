@@ -38,6 +38,8 @@ Chỉ chạy khi người dùng gọi đúng tham số — **không tự chạy*
 
 ## 1. Chia task (`breakdown`, hoặc lần đầu khi state chưa có task)
 
+**Đối chiếu trước khi chia** (có DD / design): giao `reviewer` so DD trong phạm vi với BD, `api-spec`, `db-design`, `message-list`, `permission-matrix` và code hiện có mà DD chạm tới. Chạy trước `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spec_check.py fields` (một trường ghi khác nhau ở các bảng) và `spec_check.py code` (API / bảng khác code hiện có) — kết quả đưa vào prompt, reviewer không so lại phần đó. Trả bảng: mục · DD ghi · nơi kia ghi (file:dòng) · bên nào đúng (nếu biết). Có mâu thuẫn → gom vào **một** CR (sdlc-core bước 4), xử lý xong mới chia TASK phần đó; không để tới lúc code mới sửa lẻ.
+
 Từ DD (agile: design + story; `mvp`: thẳng từ REQ + tiêu chí chấp nhận, không có DD) → danh sách TASK (ID `ids.task`):
 - Mỗi task: một đơn vị review được (một API, một màn hình, một module), ước lượng sửa không quá `safety.max_files_per_task` file.
 - `links`: DD, SCR, test case (UT/IT) liên quan.
@@ -92,7 +94,7 @@ Prompt cho implementer kèm `type`, 5 phần của task và đúng mục dưới
 | `needs-design-change` | Dừng task, đề xuất CR cho DD (sdlc-core bước 4), quay lại `/sdlc-builder:design detail` |
 
 **Vòng review task** (`implement.review_each_task: true`) — mỗi task, sau khi unit test pass:
-1. Agent `reviewer` review diff của task (góc nhìn `review.perspectives.code`, kèm DD, test case UT, check spec, **Checklist review + Pitfall của pack** (`pack.py --sections "Checklist review,Pitfall"`, kèm `skills:` — rule máy của pack đã pass trong health check, không review lại), `docs/dev/code-conventions.md`).
+1. Agent `reviewer` review diff của task (**yêu cầu gốc**: chép nguyên kết quả `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/trace_check.py brief <TASK>` — REQ, từng tiêu chí, thiết kế, test case — để so nghĩa, không tóm tắt lại; góc nhìn `review.perspectives.code`, kèm DD, test case UT, check spec, **Checklist review + Pitfall của pack** (`pack.py --sections "Checklist review,Pitfall"`, kèm `skills:` — rule máy của pack đã pass trong health check, không review lại), `docs/dev/code-conventions.md`).
 2. Task UI → thêm [`design ui check SCR-xxx`](../design/ui.md).
 3. Có lỗi thuộc `review.block_on` → giao lại `implementer` kèm bảng phát hiện → sửa → hook chạy lại unit test (tự sửa nếu hỏng) → review lại; tối đa `review.max_rounds` vòng → vẫn fail: hỏi người dùng.
 4. Pass → task `done`, ghi kết quả review vào state.
@@ -114,6 +116,7 @@ TASK → implementer → [hook] build/lint/unit test ⟲ ≤3 → reviewer ⟲ �
 Hết task của pha / increment → **review code toàn pha** (`/sdlc-builder:review code`, bước `review-phase` của flow) — gate của pha implement cần kết quả này, review từng task không thay được.
 
 
+- `files` phải đủ mọi file code task đã sửa (so với `git status`): `spec_check.py files` báo code không thuộc task nào; file sửa ngoài phạm vi → hoàn tác, hoặc tạo TASK cho nó.
 - State: task `status`, `files`, `proof`, `updated`; hết task → pha `in-review`.
 - Task `done` liên kết DD có mô hình TLA+ (`models/<tên file DD>.tla`) → `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/formal_sync.py record-task TASK-xxx`: file code của task thành phạm vi mô hình bao phủ, chụp hash để sau phát hiện code đổi mà mô hình không đổi ([design model-sync](../design/SKILL.md)).
 - [`traceability`](../sdlc-core/traceability.md) add TASK.

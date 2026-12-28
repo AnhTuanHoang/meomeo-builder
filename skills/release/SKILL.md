@@ -13,6 +13,7 @@ argument-hint: "[phiên bản, ví dụ 1.2.0] | uat [phiên bản] | close [phi
 
 - Phiên bản từ `$ARGUMENTS`; không có → đề xuất từ tag gần nhất (`git describe --tags`) theo semver.
 - Phạm vi thay đổi: commit từ tag trước, TASK `done`, REQ hoàn thành, BUG đã sửa (state).
+- Quét bảo mật lại trên đúng code sẽ release, kể cả khi code không đổi (lỗ hổng mới được công bố hằng ngày): các loại trong `config.security.required` theo [`security`](../security/SKILL.md). Gate release chặn khi thiếu, dở dang hoặc báo cáo thuộc code cũ.
 
 ## 2. Giao việc
 

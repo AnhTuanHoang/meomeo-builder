@@ -53,3 +53,20 @@ Hook health check (khi `implementer` kết thúc) chỉ chạy test / lint liên
 
 Jest / Vitest tự tìm test liên quan qua import (chính xác hơn quy ước tên). Toàn bộ test suite vẫn chạy ở `/sdlc-builder:test unit` và trong CI.
 
+## Kết quả test thật (`test_report`)
+
+`scripts/junit_report.py run [<bộ>]` chạy `stack.commands.test_report` (hoặc `test_report_<bộ>`), đọc JUnit XML, lưu kèm vân tay source; gate (dòng `test-report`) và ma trận truy vết dùng kết quả này thay cho chữ agent ghi. Lệnh chạy **toàn bộ** test, ghi XML vào `{report}`. pytest và Vitest đã chạy thử (12/2026); dòng khác theo tài liệu của tool → chạy thử khi init, sai thì sửa.
+
+| Tool | test_report | Cần thêm |
+|---|---|---|
+| pytest | `pytest --junitxml={report}/junit.xml` | — |
+| Vitest | `npx vitest run --reporter=default --reporter=junit --outputFile.junit={report}/junit.xml` | — |
+| Jest | `JEST_JUNIT_OUTPUT_DIR={report} JEST_JUNIT_ADD_FILE_ATTRIBUTE=true npx jest --reporters=default --reporters=jest-junit` | `jest-junit` |
+| Playwright (`test_report_e2e`) | `PLAYWRIGHT_JUNIT_OUTPUT_NAME={report}/e2e.xml npx playwright test --reporter=junit` | app đang chạy |
+| Maven | `mvn -B test` | `test.junit_paths: ["**/target/surefire-reports/*.xml"]` |
+| Gradle | `./gradlew cleanTest test` (không có `cleanTest` → Gradle bỏ qua test đã chạy, XML không mới) | `test.junit_paths: ["**/build/test-results/**/*.xml"]` |
+| Go | `gotestsum --junitfile {report}/junit.xml ./...` | `gotestsum` |
+| PHPUnit | `vendor/bin/phpunit --log-junit {report}/junit.xml` | — |
+| RSpec | `bundle exec rspec -f p -f RspecJunitFormatter -o {report}/junit.xml` | `rspec_junit_formatter` |
+
+Nối test với test case: tên test chứa ID (`UT-012 ...`, hoặc `test_ut_012_...` khi ngôn ngữ không cho dấu gạch ngang), hoặc cột Refer ghi `đường/dẫn/file::tên_test`. Hai cách đều không khớp → case bị báo "không có trong báo cáo".

@@ -73,9 +73,17 @@ flowchart LR
 | Điều kiện trước | |
 | Luồng chính | 1. ... |
 | Luồng thay thế / ngoại lệ | |
-| Quy tắc nghiệp vụ | |
-| Tiêu chí chấp nhận | <!-- Kiểm chứng được. Ví dụ: Given ... When ... Then ... --> |
+| Quy tắc nghiệp vụ | <!-- Công thức, bảng quyết định giữ dạng bảng, không ép thành câu --> |
 | Nguồn | <!-- Biên bản họp, email, ticket --> |
+
+Tiêu chí chấp nhận:
+
+| ID | Tiêu chí (EARS) | Ví dụ |
+|---|---|---|
+| REQ-001.1 | KHI <sự kiện>, hệ thống PHẢI <phản hồi đo được> | <!-- Given ... When ... Then ... với số liệu cụ thể --> |
+| REQ-001.2 | NẾU <điều kiện xấu>, THÌ hệ thống PHẢI <phản hồi an toàn> | |
+<!-- Mỗi dòng một hành vi, test được riêng; luồng ngoại lệ và quy tắc nghiệp vụ cũng có dòng. Các mẫu câu: agents/requirements-analyst.md.
+     Không đánh lại số khi xoá dòng. -->
 
 ## 4. Yêu cầu phi chức năng
 

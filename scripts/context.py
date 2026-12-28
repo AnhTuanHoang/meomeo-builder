@@ -1,8 +1,10 @@
 """SessionStart (hook 4) và SubagentStart (hook 3): chèn context ngắn.
 Dùng: context.py session | context.py subagent"""
+import json
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sdlc_common as c  # noqa: E402
@@ -38,6 +40,7 @@ def session(root, profile, config, state):
              f"Conversation language (i18n.language): {c.get(config, 'i18n.language', 'vi')} — ask questions, "
              "describe options and report in this language."]
     lines += cleanup_warnings(root, config)
+    lines += hook_warnings(root)
     dup = c.duplicate_ids(root)
     if dup:
         lines.append(f"⚠ ID trùng (có thể do merge nhánh song song): {', '.join(dup)} — "
@@ -96,6 +99,28 @@ CLEANUP = (("cleanup.state.max_lines", 200, ".sdlc/state.yaml", "chuyển task d
             "sau khi merge vào nhánh chính, dời dòng trước `version close` gần nhất sang .sdlc/archive/<phiên bản>/history.log"),
            ("cleanup.session_log.max_lines", 500, ".sdlc/state/runs.log", "chuyển dòng cũ sang state/runs-<ngày>.log"),
            ("cleanup.claude_md.max_lines", 100, "CLAUDE.md", "rút gọn"))
+
+
+def hook_warnings(root, days=7):
+    """Lỗi hook và tài liệu khóa bị đổi qua Bash trong `days` ngày qua (runs.log)."""
+    since, seen = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - days * 86400)), {"error": [], "baseline": []}
+    try:
+        with open(c.sdlc_path(root, "state", "runs.log"), encoding="utf-8") as f:
+            for line in f:
+                if '"hook": "error"' in line or '"hook": "baseline"' in line:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    if r.get("hook") in seen and str(r.get("time")) >= since:
+                        seen[r["hook"]].append(r)
+    except OSError:
+        return []
+    e, b = seen["error"], seen["baseline"]
+    return ([f"⚠ Hook lỗi {len(e)} lần trong {days} ngày (kiểm tra bị bỏ qua); gần nhất: {e[-1].get('script')}: {e[-1].get('error')} "
+             "→ .sdlc/state/runs.log."] if e else []) + (
+        [f"⚠ Tài liệu đã duyệt bị đổi qua Bash {len(b)} lần trong {days} ngày; gần nhất: {', '.join(b[-1].get('files') or [])[:200]} "
+         "→ xem git diff, khôi phục hoặc tạo CR."] if b else [])
 
 
 def cleanup_warnings(root, config):
@@ -164,4 +189,5 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception:
+        c.log_hook_error()
         sys.exit(0)

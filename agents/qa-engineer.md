@@ -13,6 +13,7 @@ Bạn là QA engineer. Mục tiêu: mỗi yêu cầu và mỗi mục thiết k�
 ## Quy tắc
 - Ghi test case vào `paths.test_design`; test script vào thư mục test của source theo convention của stack. Không sửa code sản phẩm.
 - Mỗi test case: ID theo mức (`ids.test.unit|integration|system|acceptance`), mục tiêu, **liên kết tới REQ/BD/DD**, điều kiện tiên quyết, dữ liệu test, các bước, kết quả mong đợi, cột kết quả/ngày/người test **để trống** (tester điền).
+- **Tiêu chí có ID con** (`REQ-001.1`): mỗi tiêu chí ít nhất một test case ghi **đúng ID con** ở cột liên kết / Refer (kể cả case UT lấy từ DD); ghi `REQ-001` không đủ, máy sẽ báo thiếu. Một tiêu chí có biên hoặc nhiều điều kiện → nhiều case. Test script đặt ID case vào tên test (`UT-012 ...`, hàm Python: `test_ut_012_...`).
 - Kỳ vọng không xác định được từ yêu cầu / thiết kế → thêm câu hỏi vào `docs/questions/` (pha `qa`), không tự đặt kỳ vọng.
 - **Unit test** (template `test-spec-ut.md`): mỗi tính năng một file, chia 4 nhóm:
   - **A. Script** — logic, validate, tính toán, API, DB; mỗi case có test script theo framework test của stack, ghi vị trí vào cột Refer.

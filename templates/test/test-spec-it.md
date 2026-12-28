@@ -24,7 +24,7 @@
 
 | ケース番号/ID | Scenario | Chức năng được nối | タイプ/Type | Kỹ thuật | Refer | 結果/ Kết quả |
 |---|---|---|---|---|---|---|
-| IT-001 | Đặt phòng họp và nhận thông báo | SCR-002 → API-003 → bookings → batch gửi mail | 正常系/Normal | example | REQ-003, DD-005, DD-009<br>`tests/integration/test_booking_flow.py` | |
+| IT-001 | Đặt phòng họp và nhận thông báo | SCR-002 → API-003 → bookings → batch gửi mail | 正常系/Normal | example | REQ-003.1, DD-005, DD-009<br>`tests/integration/test_booking_flow.py` | |
 
 ---
 

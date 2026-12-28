@@ -1,4 +1,5 @@
 """Tiện ích dùng chung cho hook của sdlc-builder. Chỉ dùng thư viện chuẩn (PyYAML nếu có)."""
+import glob
 import json
 import os
 import re
@@ -110,6 +111,10 @@ def load_yaml(path):
             text = f.read()
     except OSError:
         return {}
+    return parse_yaml(text)
+
+
+def parse_yaml(text):
     try:
         import yaml  # type: ignore
         data = yaml.safe_load(text)
@@ -135,6 +140,19 @@ def load_project(root):
             load_yaml(sdlc_path(root, "state.yaml")))
 
 
+def all_tasks(root, state):
+    """[(task, archived)]: task trong state.yaml + task đã dời sang .sdlc/archive/**/state*.yaml; trùng ID → bản trong state.yaml.
+    Chỉ để truy vết; kiểm trạng thái task thì đọc thẳng state."""
+    old = sorted(glob.glob(os.path.join(glob.escape(sdlc_path(root, "archive")), "**", "state*.yaml"), recursive=True), reverse=True)
+    out, seen = [], set()
+    for src, archived in [(state, False)] + [(load_yaml(p), True) for p in old]:
+        for t in get(src, "tasks", []) or []:
+            if isinstance(t, dict) and t.get("id") and str(t["id"]) not in seen:
+                seen.add(str(t["id"]))
+                out.append((t, archived))
+    return out
+
+
 def current_increment(root, state):
     """Con trỏ cá nhân ở .sdlc/state/local.yaml; dự án cũ còn ghi trong state.yaml."""
     return get(load_yaml(sdlc_path(root, "state", "local.yaml")), "current_increment") or get(state, "current_increment")
@@ -145,6 +163,20 @@ def append_run(root, entry):
     os.makedirs(sdlc_path(root, "state"), exist_ok=True)
     with open(sdlc_path(root, "state", "runs.log"), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def log_hook_error(inp=None):
+    """Hook gặp lỗi bất ngờ → vẫn cho qua, nhưng ghi lại để SessionStart / `status` báo (không im lặng)."""
+    import time
+    import traceback
+    try:
+        root = project_dir(inp)
+        if os.path.exists(sdlc_path(root, "profile.yaml")):
+            append_run(root, {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": "error",
+                              "script": os.path.basename(sys.argv[0]),
+                              "error": traceback.format_exc().strip().splitlines()[-1][:300]})
+    except Exception:  # noqa: BLE001 — ghi log cũng lỗi thì thôi
+        pass
 
 
 def duplicate_ids(root):
@@ -315,3 +347,45 @@ def methodology(root, profile):
     return {"name": name, "base": base, "traceability": m.get("traceability") or base_m.get("traceability"),
             "phases": [p for p in phases if p.get("id") not in skip], "skipped": sorted(skip),
             "skippable": list(pt.get("skippable") or [])}
+
+
+OVERRIDE_LINE = re.compile(r"\|\s*(?:gate_override|skip)\s*\|\s*([^|\n]*)")
+
+
+def overridden(root):
+    """Pha người dùng cho vượt / bỏ ('qa-unit', 'INC-02/qa-unit'), tính từ vòng (`iteration`) gần nhất trong history.log."""
+    try:
+        with open(sdlc_path(root, "history.log"), encoding="utf-8") as f:
+            text = re.split(r"\|\s*iteration\s*\|", f.read())[-1]
+    except OSError:
+        return set()
+    return {m.strip() for m in OVERRIDE_LINE.findall(text)}
+
+
+def unmet_requires(root, profile, state, phase, inc=None):
+    """Pha phải duyệt trước `phase` mà chưa duyệt → ['design-detail (INC-01)', ...]. Luật increment: gates.md."""
+    phases = {p.get("id"): p for p in methodology(root, profile)["phases"]}
+    ph = phases.get(phase)
+    if ph is None:
+        return [f"pha `{phase}` không có trong methodology"]
+    incs = {str(x.get("id")): x for x in get(state, "increments", []) or [] if isinstance(x, dict)}
+    over = overridden(root)
+
+    def ok(p, i):
+        if p in over or f"{i}/{p}" in over:
+            return True
+        if i:
+            return incs[i].get("status") == "approved" or get(incs[i], f"phases.{p}") == "approved"
+        d = get(state, f"phases.{p}", {})
+        return isinstance(d, dict) and (d.get("status") == "approved" or bool(get(d, "approved.by")))
+
+    loop = bool(ph.get("loop") and incs)
+    if loop and inc not in incs:
+        return ["chưa rõ increment (current_increment trong .sdlc/state/local.yaml, hoặc ghi INC-xx)"]
+    want = []
+    for r in ph.get("requires") or []:
+        if r in phases:  # không có = pha bị skip → coi như approved
+            want += [(r, i) for i in ([inc] if loop else incs)] if phases[r].get("loop") and incs else [(r, None)]
+    if loop:
+        want += [(phase, str(d)) for d in incs[inc].get("depends_on") or [] if str(d) in incs]
+    return [p + (f" ({i})" if i else "") for p, i in want if not ok(p, i)]

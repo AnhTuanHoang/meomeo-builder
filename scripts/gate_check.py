@@ -11,12 +11,20 @@ Pha mặc định = state.current_phase. Mỗi dòng kết quả: pass | fail | 
   scripts        (qa*, test*) script ghi ở Refer của test case tồn tại, `file::tên` có tên đó trong file
   covers         (qa*, test*, test.strategy trophy) script IT có `covers:`
   test-pass      (implement, test*, gates.require_test_pass) không BUG critical mở; không kết quả NG thiếu BUG-xxx
+  test-report    (implement, test*, gates.require_test_pass) kết quả chạy thật (junit_report.py, JUnit XML) của case có script: fail /
+                 skip → fail; chưa có báo cáo, code cũ, case không có trong báo cáo → v-model fail, còn lại warn
   mutation       (test*, mutation.enabled, threshold > 0) "Mutation score: X%" của báo cáo mới nhất ≥ threshold
   task-evidence  (implement) task done có `type` → `proof` đủ theo loại: feature (check + result pass) · bugfix
                  (repro, before fail, after pass, root_cause) · perf (baseline / after / target là số, runs ≥ 3,
                  after tốt hơn baseline theo direction và đạt target)
   formal-drift   (implement, test*, release) code trong covers / mô hình đổi sau lần đồng bộ (formal_sync.py):
                  warn, release → fail
+  security       (implement, test*, release) báo cáo security_scan.py: phát hiện thuộc review.block_on → fail; release: loại
+                 trong security.required thiếu / dở dang / quét trên code cũ → fail, pha khác warn
+  change-request (mọi pha) CR `approved` còn phần liên quan chưa sửa / chưa xác nhận (cr_check.py): warn, release → fail
+  fields         (design*, qa*, implement, release) một trường ghi khác nhau ở các bảng thiết kế (spec_check.py): warn, release → fail
+  code-spec      (implement, test*, release) api-spec / db-design khác code: warn
+  task-files     (implement, release) code đổi không thuộc TASK nào, TASK done không ghi files: warn
   review/approve trạng thái trong state (pending khi chưa review / chưa duyệt)
   criteria       exit_criteria của pha → manual (reviewer đánh giá)
 Exit: 0 không có fail ở điều kiện cơ học · 1 có fail · 2 lỗi.
@@ -29,15 +37,19 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sdlc_common as c  # noqa: E402
+import cr_check  # noqa: E402
 import formal_sync  # noqa: E402
+import security_scan  # noqa: E402
+import spec_check  # noqa: E402
+import junit_report  # noqa: E402
 import tla_check  # noqa: E402
 import trace_check  # noqa: E402
 
 Q_STATUSES = {"open", "answered", "deferred", "closed"}
 WAIT_Q = re.compile(rf"\(chờ ({c.Q_ID})\)")
-SCRIPT_REF = re.compile(r"`([\w./@-]+\.[A-Za-z0-9]+)(?:::([^`\s]+))?`")
-MECHANICAL = ("outputs", "questions", "waiting", "trace", "tla", "scripts", "covers", "test-pass", "mutation",
-              "task-evidence", "formal-drift")
+SCRIPT_REF = re.compile(r"`([\w./@-]+\.[A-Za-z0-9]+)(?:::([^`]+))?`")
+MECHANICAL = ("outputs", "questions", "waiting", "trace", "tla", "scripts", "covers", "test-pass", "test-report", "mutation",
+              "task-evidence", "formal-drift", "security", "change-request", "fields", "code-spec", "task-files")
 
 
 def row(check, status, detail=""):
@@ -180,19 +192,9 @@ def check_scripts(root, profile, config, blocks):
 def check_test_pass(root, profile, state):
     bad = [f"{b.get('id')} critical mở" for b in c.get(state, "bugs", []) or []
            if isinstance(b, dict) and b.get("severity") == "critical" and b.get("status") not in ("closed", "fixed", "done")]
-    td = os.path.join(root, c.get(profile, "paths.test_design", "test-design"))
-    pats = trace_check.id_patterns(profile)
-    is_test = lambda x: any(pats[k].fullmatch(x) for k in trace_check.TESTS if k in pats)  # noqa: E731
     bug = str(c.get(profile, "ids.bug", "") or "BUG-").split("{")[0] or "BUG-"  # tiền tố theo profile, vd BUG(INC)-
-    for p in glob.glob(os.path.join(td, "**", "*.md"), recursive=True):
-        last = {}  # case → dòng cuối (test-results: mỗi lần chạy thêm dòng, dòng cuối là mới nhất)
-        for line in read(root, p).splitlines():
-            cells = [x.strip() for x in line.strip().strip("|").split("|")]
-            if cells and is_test(cells[0]):
-                last[cells[0]] = (cells, line)
-        for case, (cells, line) in last.items():
-            if any(re.match(r"^NG\b", x) for x in cells[1:]) and bug not in line:
-                bad.append(f"{c.rel(root, p)}: {case} NG thiếu {bug}xxx")
+    bad += [f"{p}: {case} NG thiếu {bug}xxx" for p, case, cells, line in junit_report.case_rows(root, profile)
+            if any(re.match(r"^NG\b", x) for x in cells[1:]) and bug not in line]
     return row("test-pass", "fail" if bad else "pass", "; ".join(bad[:30]))
 
 
@@ -268,7 +270,8 @@ def phase_status(state, ph, inc):
     return p.get("review"), p.get("approved"), p.get("status")
 
 
-def gate(root, phase=None, inc=None):
+def gate(root, phase=None, inc=None, fast=False):
+    """fast: bỏ phần đọc toàn bộ code (code-spec) — cho hộp thoại duyệt, chỉ có vài giây."""
     profile, config, state = c.load_project(root)
     meth = c.methodology(root, profile)
     ids = [p.get("id") for p in meth["phases"]]
@@ -288,6 +291,8 @@ def gate(root, phase=None, inc=None):
         rows += check_scripts(root, profile, config, test_blocks(root))
     if (phase == "implement" or phase.startswith("test")) and c.get(config, "gates.require_test_pass", True):
         rows.append(check_test_pass(root, profile, state))
+        rows.append(row("test-report", *junit_report.gate(root, profile, meth, phase,
+                                                         trace_check.increment_scope(state, inc) if inc else None)))
     if phase.startswith("test") and c.get(config, "test.mutation.enabled", False) \
             and float(c.get(config, "test.mutation.threshold", 0) or 0) > 0 and phase not in ("test-system", "test-acceptance"):
         rows.append(check_mutation(root, profile, config, phase))
@@ -295,6 +300,14 @@ def gate(root, phase=None, inc=None):
         rows.append(check_task_evidence(state))
     if phase in ("implement", "release") or phase.startswith("test"):
         rows.append(check_formal_drift(root, phase))
+        rows.append(row("security", *security_scan.gate(root, profile, config, phase)))
+    rows.append(row("change-request", *cr_check.gate(root, phase)))
+    if phase.startswith(("design", "qa")) or phase in ("implement", "release"):
+        rows.append(row("fields", *spec_check.fields_gate(root, profile, phase)))
+    if phase in ("implement", "release") or phase.startswith("test"):
+        rows.append(row("code-spec", *(("skip", "bỏ qua (--fast)") if fast else spec_check.code_gate(root, profile))))
+    if phase in ("implement", "release"):
+        rows.append(row("task-files", *spec_check.files_gate(root, profile, config, state)))
     review, approved, status = phase_status(state, ph, inc)
     if c.get(config, "gates.require_review", True):
         res = (review or {}).get("result")
@@ -320,7 +333,7 @@ def main(argv):
     root = argv[argv.index("--root") + 1] if "--root" in argv else "."
     inc = argv[argv.index("--increment") + 1] if "--increment" in argv else None
     try:
-        r = gate(root, args[0] if args else None, inc)
+        r = gate(root, args[0] if args else None, inc, "--fast" in argv)
     except ValueError as e:
         print(f"Lỗi: {e}")
         return 2

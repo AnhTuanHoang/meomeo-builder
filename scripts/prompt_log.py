@@ -34,4 +34,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
+        c.log_hook_error()
         sys.exit(0)

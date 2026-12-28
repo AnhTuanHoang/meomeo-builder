@@ -35,6 +35,6 @@ Chế độ 2 của codebase-analysis. Đầu vào: ID (đọc tài liệu của
 - Đọc `system-overview/` nếu có làm bối cảnh; chưa có → không bắt buộc lập trước.
 - Nơi ghi: `docs/features/<tên>/impact-analysis.md` (REQ / mô tả), `docs/issues/BUG-xxx.md` mục ảnh hưởng (BUG), mục ảnh hưởng của file CR (CR).
 - Đã biết file code liên quan (BUG có vị trí, CR sửa module có sẵn) → chạy trước `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/impact.py --files <file…> --json` (không `--run`): nơi gọi, test phủ, file chưa có test — giao agent làm điểm xuất phát thay vì tự Grep; agent chỉ đào sâu phần script không thấy (gọi động, reflection, cấu hình, SQL).
-- Thêm vào kết quả: tài liệu / ID bị ảnh hưởng — lấy chuỗi từ ma trận truy vết (như `/sdlc-builder:trace <ID>`), và tài liệu baseline trong `locks.json` cần CR nếu phải sửa.
+- Thêm vào kết quả: tài liệu / ID bị ảnh hưởng — lấy từ `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cr_check.py impact <ID | file.md>…` (cả phía trên lẫn phía dưới, kèm file), và tài liệu baseline trong `locks.json` cần CR nếu phải sửa.
 
 Bước tiếp: `overview` → `/sdlc-builder:plan`; `source-tree` → `/sdlc-builder:implement conventions` nếu chưa có convention; `impact` → `plan` / `design` của thay đổi đó, hoặc tạo CR nếu chạm baseline.
