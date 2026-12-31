@@ -1,37 +1,39 @@
-# sdlc-builder — SDLC Framework plugin cho Claude Code
+# sdlc-builder — SDLC framework plugin for Claude Code
 
-Plugin dựng và vận hành quy trình phát triển phần mềm theo 3 trục độc lập:
-**methodology** (Agile / Waterfall / V-Model) × **loại dự án** (greenfield / feature / maintenance / migration) × **stack** (tự phát hiện).
+**English** | [Tiếng Việt](README.vi.md) | [日本語](README.ja.md)
 
-**Hướng dẫn sử dụng / training: [USER-GUIDE.md](USER-GUIDE.md)** (xem quy trình trong dự án: `/sdlc-builder:status flow`). Dự án đã có code: **[ADOPT-GUIDE.md](ADOPT-GUIDE.md)**.
+A plugin that sets up and runs a software development process along 3 independent axes:
+**methodology** (Agile / Waterfall / V-Model) × **project type** (greenfield / feature / maintenance / migration) × **stack** (auto-detected).
 
-## Cài đặt
+**Usage guide / training: [USER-GUIDE.md](USER-GUIDE.md)** (to see the process inside a project: `/sdlc-builder:status flow`). For projects that already have code: **[ADOPT-GUIDE.md](ADOPT-GUIDE.md)**.
 
-> **Cần xin phép trước khi cài, sử dụng, sửa đổi hoặc phát triển dựa trên plugin.** Đây không phải phần mềm nguồn mở — cách xin phép: [LICENSE](LICENSE), mục 4.
+## Installation
 
-Yêu cầu: Claude Code, `git`, Python 3.8+ (lệnh `python3` có trong PATH) cho hook. PyYAML không bắt buộc.
+> **You must obtain permission before installing, using, modifying or building on this plugin.** This is not open source software — how to request permission: [LICENSE](LICENSE), section 4.
 
-Trong Claude Code:
+Requirements: Claude Code, `git`, and Python 3.8+ (with `python3` in PATH) for the hooks. PyYAML is optional.
+
+In Claude Code:
 
 ```
 /plugin marketplace add AnhTuanHoang/meomeo-builder
 /plugin install sdlc-builder@meomeo-builder
 ```
 
-Hoặc từ terminal — `--scope project` ghi vào `.claude/settings.json` của dự án (nên dùng, dự án khác không tốn context):
+Or from a terminal — `--scope project` writes to the project's `.claude/settings.json` (recommended, so other projects spend no context on it):
 
 ```bash
 claude plugin marketplace add AnhTuanHoang/meomeo-builder
 claude plugin install sdlc-builder@meomeo-builder --scope project
 ```
 
-Khởi động lại Claude Code, mở dự án rồi chạy `/sdlc-builder:init`.
+Restart Claude Code, open your project, then run `/sdlc-builder:init`.
 
-`meomeo-builder` là tên marketplace (repo), `sdlc-builder` là tên plugin — mọi command có dạng `/sdlc-builder:<tên>`.
+`meomeo-builder` is the marketplace (repo) name and `sdlc-builder` is the plugin name — every command has the form `/sdlc-builder:<name>`.
 
-### Cài cho team
+### Team installation
 
-`/sdlc-builder:init` ghi sẵn cấu hình dưới đây vào `.claude/settings.json` của dự án; commit file này để thành viên mở dự án được Claude Code nhắc cài plugin. Thêm tay nếu không dùng `init`:
+`/sdlc-builder:init` writes the configuration below to the project's `.claude/settings.json`; commit that file so Claude Code prompts members to install the plugin when they open the project. Add it by hand if you don't use `init`:
 
 ```json
 {
@@ -46,135 +48,135 @@ Khởi động lại Claude Code, mở dự án rồi chạy `/sdlc-builder:init
 }
 ```
 
-### Cập nhật / gỡ
+### Update / uninstall
 
 ```bash
 claude plugin marketplace update meomeo-builder
-claude plugin update sdlc-builder@meomeo-builder      # thêm --scope project nếu cài ở phạm vi project
-claude plugin uninstall sdlc-builder@meomeo-builder   # như trên
+claude plugin update sdlc-builder@meomeo-builder      # add --scope project if installed at project scope
+claude plugin uninstall sdlc-builder@meomeo-builder   # same as above
 ```
 
-Khởi động lại Claude Code sau khi cập nhật.
+Restart Claude Code after updating.
 
-## Cấu trúc
+## Structure
 
 ```
 .claude-plugin/
-  plugin.json            # manifest plugin
-  marketplace.json       # marketplace (cài từ GitHub)
-skills/                  # mỗi skill = 1 thư mục <tên>/SKILL.md
-  # command (người dùng gọi /sdlc-builder:<tên>)
-  init/                  # khung thư mục, profile, config, state, memory, CLAUDE.md, settings
+  plugin.json            # plugin manifest
+  marketplace.json       # marketplace (install from GitHub)
+skills/                  # each skill = 1 directory <name>/SKILL.md
+  # commands (invoked by the user as /sdlc-builder:<name>)
+  init/                  # directory skeleton, profile, config, state, memory, CLAUDE.md, settings
   plan/  design/ (+ ui.md)  qa/  implement/  test/  review/  release/  status/  pm/  create-flow/  add-command/
-  memory/                # SSOT decisions.md / patterns.md (cũng tự kích hoạt theo từ khóa)
-  # nội bộ (không hiện trong menu) — 1 skill, các phần là file tham chiếu đọc khi cần
-  sdlc-core/             # SKILL.md (quy tắc lõi) + state.md, gates.md, stack-detect.md, stacks.md,
+  memory/                # SSOT decisions.md / patterns.md (also triggered automatically by keywords)
+  # internal (not shown in the menu) — 1 skill; its parts are reference files read on demand
+  sdlc-core/             # SKILL.md (core rules) + state.md, gates.md, stack-detect.md, stacks.md,
                          # codebase-analysis.md, traceability.md, doc-writing.md
-agents/                  # ✅ 9 subagent — mỗi file <tên>.md là 1 agent
-hooks/hooks.json         # ✅ hook chung: khóa baseline, agent chỉ đọc, chặn file bí mật, context, health check + tự sửa
-scripts/                 # ✅ script Python của hook (chỉ thư viện chuẩn) + test_hooks.py; md2xlsx.py (export, cần openpyxl)
-output-styles/           # mỗi file <tên>.md là 1 output style
-templates/               # ✅ 30 template: requirements/ design/ test/ review/ release/ iteration/ common/ pm/ — bảng ánh xạ: skills/sdlc-core/doc-writing.md
-flows/                   # ✅ các bước của command (YAML): init, adopt, plan, design, qa, implement, test, security — schema: flows/README.md; dự án ghi đè / thêm ở .sdlc/flows/
-workflows/               # (dự phòng) Workflow script .js của Claude Code — chưa dùng
-methodologies/           # ✅ pha & gate: v-model.yaml, waterfall.yaml, hybrid.yaml, agile.yaml
-project-types/           # ✅ ghi đè pha / tiêu chí theo loại dự án: feature, maintenance, migration, mvp (greenfield = không ghi đè; mvp = bỏ design + qa)
+agents/                  # ✅ 9 subagents — each <name>.md file is 1 agent
+hooks/hooks.json         # ✅ shared hooks: baseline lock, read-only agents, secret file blocking, context, health check + self-fix
+scripts/                 # ✅ Python hook scripts (standard library only) + test_hooks.py; md2xlsx.py (export, needs openpyxl)
+output-styles/           # each <name>.md file is 1 output style
+templates/               # ✅ 30 templates: requirements/ design/ test/ review/ release/ iteration/ common/ pm/ — mapping table: skills/sdlc-core/doc-writing.md
+flows/                   # ✅ command steps (YAML): init, adopt, plan, design, qa, implement, test, security — schema: flows/README.md; projects override / add in .sdlc/flows/
+workflows/               # (reserved) Claude Code Workflow .js scripts — not used yet
+methodologies/           # ✅ phases & gates: v-model.yaml, waterfall.yaml, hybrid.yaml, agile.yaml
+project-types/           # ✅ phase / criteria overrides per project type: feature, maintenance, migration, mvp (greenfield = no override; mvp = skips design + qa)
 ```
 
-Lưu ý: trong `agents/`, `output-styles/` **mọi file `.md` đều được load** — không đặt README ở đó.
+Note: in `agents/` and `output-styles/`, **every `.md` file is loaded** — do not put a README there.
 
-### Dự kiến nội dung
+### Planned contents
 
-| Thư mục | Nội dung | Dùng bởi |
+| Directory | Contents | Used by |
 |---|---|---|
-| `skills/` | `plan`, `design`, `qa`, `implement`, `test`, `review`, `release`, `status`, `pm` | người dùng gọi `/sdlc-builder:*` |
-| `agents/` | `requirements-analyst` (phân tích yêu cầu), `designer`, `qa-engineer` (thiết kế test), `implementer` (code từng task, context riêng), `tester` (chạy test, điền kết quả), `reviewer` (chỉ đọc), `release-manager` | skill tương ứng giao việc cho agent |
-| `hooks/` | `SessionStart`: nạp pha hiện tại; `Stop`: nhắc cập nhật trạng thái / gate; `PreToolUse`: bảo vệ tài liệu đã được duyệt (baseline) khỏi bị sửa ngoài pha | tự động |
-| `output-styles/` | `sdlc-docs`: văn phong tài liệu chính thức (vi/ja/en), bảng biểu, đánh số mục; `sdlc-report`: báo cáo tiến độ ngắn gọn | người dùng chọn qua `/output-style` |
-| `templates/` | `requirements/` (SRS, 要件定義書), `design/` (基本設計, 詳細設計, ADR), `test/` (test plan, test case, test report), `release/` (release note, checklist triển khai), `review/` (checklist review theo pha) | các skill |
-| `workflows/` | `review-parallel`: review 1 đầu ra theo nhiều góc nhìn song song; `implement-batch`: implement nhiều task độc lập song song | `review`, `implement` khi việc lớn |
-| `methodologies/` | Danh sách pha, đầu vào/đầu ra mỗi pha, gate, cặp design↔test (V-Model). Dự án tự định nghĩa: `.sdlc/methodologies/<tên>.yaml` + `base:` ([gates.md](skills/sdlc-core/gates.md#methodology-của-dự-án)) | mọi skill, `status` |
-| `project-types/` | Pha bỏ / được bỏ, tiêu chí thêm / thay theo loại dự án — áp lên methodology | gate, `review`, `status` |
+| `skills/` | `plan`, `design`, `qa`, `implement`, `test`, `review`, `release`, `status`, `pm` | invoked by the user as `/sdlc-builder:*` |
+| `agents/` | `requirements-analyst` (requirements analysis), `designer`, `qa-engineer` (test design), `implementer` (codes each task in its own context), `tester` (runs tests, records results), `reviewer` (read-only), `release-manager` | the corresponding skill delegates to the agent |
+| `hooks/` | `SessionStart`: loads the current phase; `Stop`: reminds you to update state / gates; `PreToolUse`: protects approved (baselined) documents from edits outside their phase | automatic |
+| `output-styles/` | `sdlc-docs`: formal documentation style (vi/ja/en), tables, numbered sections; `sdlc-report`: concise progress reports | selected by the user via `/output-style` |
+| `templates/` | `requirements/` (SRS, 要件定義書), `design/` (基本設計, 詳細設計, ADR), `test/` (test plan, test case, test report), `release/` (release note, deployment checklist), `review/` (per-phase review checklists) | the skills |
+| `workflows/` | `review-parallel`: reviews 1 output from several perspectives in parallel; `implement-batch`: implements several independent tasks in parallel | `review`, `implement` for large work |
+| `methodologies/` | Phase list, inputs/outputs of each phase, gates, design↔test pairs (V-Model). Project-defined: `.sdlc/methodologies/<name>.yaml` + `base:` ([gates.md](skills/sdlc-core/gates.md#methodology-của-dự-án)) | every skill, `status` |
+| `project-types/` | Skipped / skippable phases and added / replaced criteria per project type — applied on top of the methodology | gates, `review`, `status` |
 
-## Chạy thử khi phát triển
+## Running during development
 
 ```bash
 claude plugin validate .
-python3 scripts/test_hooks.py      # test hook
-python3 scripts/test_flows.py      # kiểm tra flows/*.yaml
-python3 scripts/test_flows.py --project <dự án>   # methodology, flow, command riêng của dự án
-python3 scripts/gate_check.py [pha] --root <dự án>  # gate tất định của một pha
-python3 scripts/trace_check.py check --root <dự án> # khoảng trống truy vết
-python3 scripts/junit_report.py run --root <dự án>     # chạy test thật, lưu kết quả cho gate; `cases`: từng test case
-python3 scripts/cr_check.py check CR-001 --root <dự án> # CR còn sót tài liệu / test / TASK nào
-python3 scripts/spec_check.py fields|code|files --root <dự án> # trường khớp giữa các bảng · tài liệu khớp code · code thuộc TASK
-python3 scripts/rules.py [file] --root <dự án>      # rule tĩnh của pack, import boundary (--deadcode: dead code)
-python3 scripts/formal_sync.py check --root <dự án> # mô hình TLA+ lệch so với code
-python3 scripts/decision.py list --root <dự án>     # nhật ký quyết định Claude tự đưa ra
-python3 scripts/impact.py --run --root <dự án>      # thay đổi chưa commit → nơi gọi → test phủ → chạy
-python3 scripts/repro.py <báo cáo review> --root <dự án>  # liệt kê lệnh repro của phát hiện critical / major; thêm --run <mã> để chạy
+python3 scripts/test_hooks.py      # test the hooks
+python3 scripts/test_flows.py      # check flows/*.yaml
+python3 scripts/test_flows.py --project <project>   # the project's own methodology, flows and commands
+python3 scripts/gate_check.py [phase] --root <project>  # deterministic gate of a phase
+python3 scripts/trace_check.py check --root <project> # traceability gaps
+python3 scripts/junit_report.py run --root <project>     # run the real tests, save results for the gate; `cases`: per test case
+python3 scripts/cr_check.py check CR-001 --root <project> # documents / tests / TASKs a CR has not covered yet
+python3 scripts/spec_check.py fields|code|files --root <project> # fields match across tables · documents match code · code belongs to a TASK
+python3 scripts/rules.py [file] --root <project>      # static pack rules, import boundaries (--deadcode: dead code)
+python3 scripts/formal_sync.py check --root <project> # TLA+ models out of sync with the code
+python3 scripts/decision.py list --root <project>     # log of decisions Claude made on its own
+python3 scripts/impact.py --run --root <project>      # uncommitted changes → callers → covering tests → run
+python3 scripts/repro.py <review report> --root <project>  # list repro commands of critical / major findings; add --run <ID> to run one
 claude --plugin-dir .
-# trong Claude Code:
+# in Claude Code:
 /sdlc-builder:init
 ```
 
 ## Commands
 
-| Command | Pha / mục đích |
+| Command | Phase / purpose |
 |---|---|
-| `/sdlc-builder:init` | Khởi tạo dự án |
-| `/sdlc-builder:plan` | Planning + yêu cầu |
-| `/sdlc-builder:design [basic\|detail\|ui …]` | Thiết kế; `ui` = màn hình, design token, Figma / Penpot (MCP), so code với thiết kế |
-| `/sdlc-builder:qa [mức] [mutants]` | Thiết kế test case, test script (kỹ thuật example / property / snapshot / fuzz); `mutants` = bổ sung case cho mutant sống |
-| `/sdlc-builder:implement [TASK-xxx\|next\|all\|breakdown]` | Code + unit test theo task |
-| `/sdlc-builder:test [mức]` | Chạy test, điền kết quả, bug report; mutation / fuzz khi bật trong config |
-| `/sdlc-builder:review [pha\|file\|ID]` | Review + gate + duyệt baseline |
-| `/sdlc-builder:release [phiên bản]` | Release note, triển khai, rollback, retro · `uat`: bản UAT trung gian kèm release note · `close <phiên bản>`: chốt version, archive, chu kỳ mới / đổi loại dự án |
-| `/sdlc-builder:status [flow]` | Tiến độ, cảnh báo, bước tiếp; `flow` = sơ đồ toàn bộ pha + vị trí hiện tại |
-| `/sdlc-builder:create-flow <command>` | Sửa bước của command cho dự án (bỏ / đổi / thêm) → `.sdlc/flows/<command>.yaml` |
-| `/sdlc-builder:add-command <tên>` | Thêm command riêng của dự án (`/<tên>`), tùy chọn gắn thành pha của methodology |
-| `/sdlc-builder:memory [record\|search\|merge\|migrate\|sync\|lessons]` | Bộ nhớ SSOT |
-| `/sdlc-builder:security [deps\|sast\|secret\|agentic\|dast [URL]]` | Kiểm tra bảo mật: dependency (osv-scanner), source (semgrep), secret (trivy), app đang chạy (nuclei), hệ agentic (review theo OWASP ASI, chấm AIVSS) → báo cáo, BUG, gate |
-| `/sdlc-builder:trace [check\|update\|rebuild\|<ID>]` | Ma trận truy vết: khoảng trống, bao phủ, chuỗi của một ID |
-| `/sdlc-builder:analyze [overview\|source-tree\|impact <thay đổi>]` | Hiện trạng codebase có sẵn, cây source, phân tích ảnh hưởng |
-| `/sdlc-builder:adopt [source-tree\|map\|inventory\|reconcile\|security\|gap-plan\|docs\|tests\|baseline] [module]` | Một lần, sau `init`, cho hệ thống đã có: cây source, bản đồ theo stack, đối chiếu tài liệu cũ với code, quét bảo mật, kế hoạch xử lý gap, tài liệu hiện trạng `[as-is]`, test giữ hành vi, baseline |
-| `/sdlc-builder:migrate-plan [inventory\|mapping\|strategy\|verify\|cutover]` | Kế hoạch migration (`docs/migration/`) |
-| `/sdlc-builder:export <file.md\|thư mục> [--slides html\|pptx] [--template ...]` | Xuất Markdown → slide (HTML / `.pptx`) để trình bày báo cáo tuần, increment review, release note...; hoặc → `.xlsx` theo template dự án (`office.template_dir`) (không có → style mặc định); vẽ lại wireframe / sơ đồ bằng ô Excel hoặc handoff cho Claude in Excel |
-| `/sdlc-builder:pm [schedule\|issue\|risk\|qa\|defect\|report]` | PM: WBS + ước lượng, issue, rủi ro, Q&A khách hàng, defect list, báo cáo tuần (進捗報告書) |
+| `/sdlc-builder:init` | Initialize the project |
+| `/sdlc-builder:plan` | Planning + requirements |
+| `/sdlc-builder:design [basic\|detail\|ui …]` | Design; `ui` = screens, design tokens, Figma / Penpot (MCP), comparing code with the design |
+| `/sdlc-builder:qa [level] [mutants]` | Design test cases and test scripts (example / property / snapshot / fuzz techniques); `mutants` = add cases for surviving mutants |
+| `/sdlc-builder:implement [TASK-xxx\|next\|all\|breakdown]` | Code + unit tests, task by task |
+| `/sdlc-builder:test [level]` | Run tests, record results, bug reports; mutation / fuzz when enabled in the config |
+| `/sdlc-builder:review [phase\|file\|ID]` | Review + gate + baseline approval |
+| `/sdlc-builder:release [version]` | Release note, deployment, rollback, retro · `uat`: interim UAT build with a release note · `close <version>`: finalize the version, archive, start a new cycle / change project type |
+| `/sdlc-builder:status [flow]` | Progress, warnings, next step; `flow` = diagram of all phases + current position |
+| `/sdlc-builder:create-flow <command>` | Customize a command's steps for the project (remove / change / add) → `.sdlc/flows/<command>.yaml` |
+| `/sdlc-builder:add-command <name>` | Add a project-specific command (`/<name>`), optionally attached as a methodology phase |
+| `/sdlc-builder:memory [record\|search\|merge\|migrate\|sync\|lessons]` | SSOT memory |
+| `/sdlc-builder:security [deps\|sast\|secret\|agentic\|dast [URL]]` | Security checks: dependencies (osv-scanner), source (semgrep), secrets (trivy), running app (nuclei), agentic systems (review against OWASP ASI, AIVSS scoring) → report, BUGs, gate |
+| `/sdlc-builder:trace [check\|update\|rebuild\|<ID>]` | Traceability matrix: gaps, coverage, the chain of an ID |
+| `/sdlc-builder:analyze [overview\|source-tree\|impact <change>]` | Current state of an existing codebase, source tree, impact analysis |
+| `/sdlc-builder:adopt [source-tree\|map\|inventory\|reconcile\|security\|gap-plan\|docs\|tests\|baseline] [module]` | One time, after `init`, for existing systems: source tree, per-stack map, reconciling old documents with code, security scan, gap handling plan, `[as-is]` documentation, behavior-preserving tests, baseline |
+| `/sdlc-builder:migrate-plan [inventory\|mapping\|strategy\|verify\|cutover]` | Migration plan (`docs/migration/`) |
+| `/sdlc-builder:export <file.md\|directory> [--slides html\|pptx] [--template ...]` | Export Markdown → slides (HTML / `.pptx`) for presenting weekly reports, increment reviews, release notes...; or → `.xlsx` using the project's template (`office.template_dir`) (default style if there is none); redraws wireframes / diagrams with Excel cells or hands off to Claude in Excel |
+| `/sdlc-builder:pm [schedule\|issue\|risk\|qa\|defect\|report]` | PM: WBS + estimates, issues, risks, customer Q&A, defect list, weekly report (進捗報告書) |
 
-## Chất lượng test
+## Test quality
 
-Cấu hình trong `.sdlc/config.yaml` → `test:` (mẫu: `skills/init/config.template.yaml`); thư viện / lệnh theo stack ở mục **Kỹ thuật test** của pack.
+Configured in `.sdlc/config.yaml` → `test:` (template: `skills/init/config.template.yaml`); libraries / commands per stack are in the pack's **Kỹ thuật test** (test techniques) section.
 
-| Khóa | Mặc định | Tác dụng |
+| Key | Default | Effect |
 |---|---|---|
-| `strategy` | `pyramid` | `trophy`: ưu tiên integration / E2E với DB thật; IT ghi `covers: <file\|thư mục/\|glob>` → hook health check tính là đã có test |
-| `techniques` | `[property, snapshot]` | kỹ thuật qa-engineer được chọn cho cột **Kỹ thuật** của test spec |
-| `mutation.enabled` | `false` | **người dùng tự bật** — bước mutation trong `/sdlc-builder:test` (unit / integration, code thay đổi); `threshold > 0` → thành tiêu chí gate |
-| `fuzz.enabled` | `false` | **người dùng tự bật** — chạy case Kỹ thuật `fuzz` (parser, import, API public), crash → BUG + corpus |
+| `strategy` | `pyramid` | `trophy`: prioritizes integration / E2E with a real DB; an IT that declares `covers: <file\|directory/\|glob>` → the health check hook counts it as tested |
+| `techniques` | `[property, snapshot]` | techniques qa-engineer may choose for the **Kỹ thuật** (technique) column of the test spec |
+| `mutation.enabled` | `false` | **opt-in by the user** — mutation step in `/sdlc-builder:test` (unit / integration, changed code); `threshold > 0` → becomes a gate criterion |
+| `fuzz.enabled` | `false` | **opt-in by the user** — runs cases whose technique is `fuzz` (parsers, imports, public APIs); crash → BUG + corpus |
 
-### Bất biến + TLA+ cho logic phức tạp (thiết kế chi tiết)
+### Invariants + TLA+ for complex logic (detailed design)
 
-DD có state machine, điều kiện chồng chéo, retry, đồng thời, duyệt nhiều bước → designer đề xuất module cần mô hình (`formal.tla.confirm: true` — mặc định — người dùng duyệt danh sách; `false` — designer tự quyết), rồi viết **bất biến (INV-xxx) trước**, rồi mô hình `models/<module>.tla` + `.cfg` (+ `.reach.cfg`: trạng thái phải đạt được). Bước `model-check` của `/sdlc-builder:design detail` chạy `scripts/tla_check.py`:
+When a DD (detailed design) contains state machines, overlapping conditions, retries, concurrency or multi-step approval → the designer proposes which modules need a model (`formal.tla.confirm: true` — default — the user approves the list; `false` — the designer decides), then writes the **invariants (INV-xxx) first**, followed by the model `models/<module>.tla` + `.cfg` (+ `.reach.cfg`: states that must be reachable). The `model-check` step of `/sdlc-builder:design detail` runs `scripts/tla_check.py`:
 
-- runner `statechart` (pstack — đường lỗi ngắn nhất cho từng luật vỡ, sơ đồ Mermaid; cần Node ≥ 22.18 + `mise`) hoặc `tlc` (`tla2tools.jar` + java) — `config.formal.tla.*`.
-- Counterexample → designer sửa DD / mô hình (không nới bất biến), ghi bảng Counterexample `CE-n` → qa viết test `model` chạy lại đường lỗi trên code + test property cho mỗi INV.
-- Gate design-detail: `result.json` `ok` và `sha256` khớp mô hình hiện tại.
-- Ví dụ chạy được: [`examples/tla/booking/`](examples/tla/booking/README.md). Hướng dẫn đầy đủ: [USER-GUIDE.md](USER-GUIDE.md) mục A5b.
+- Runner: `statechart` (pstack — shortest error path for each violated rule, Mermaid diagram; needs Node ≥ 22.18 + `mise`) or `tlc` (`tla2tools.jar` + java) — `config.formal.tla.*`.
+- Counterexample → the designer fixes the DD / model (without weakening the invariants) and records it as `CE-n` in the Counterexample table → qa writes a `model` test replaying the error path against the code + a property test for each INV.
+- design-detail gate: `result.json` is `ok` and its `sha256` matches the current model.
+- Runnable example: [`examples/tla/booking/`](examples/tla/booking/README.md). Full guide: [USER-GUIDE.md](USER-GUIDE.md), section A5b.
 
-Harness E2E: nếu đã cài pstack, `/pstack:create-verification-skill` sinh skill `verify-<app>` để ghi vào `skills:` của pack dự án.
+E2E harness: if pstack is installed, `/pstack:create-verification-skill` generates a `verify-<app>` skill to list under `skills:` in the project's pack.
 
-## Bảo mật
+## Security
 
-`scripts/security_scan.py` chạy tool có sẵn, gom về một định dạng ở `test-design/test-reports/security/`; cấu hình ở `.sdlc/config.yaml` → `security:`. Tool tự cài, thiếu tool nào → loại đó báo `missing`, không tính là sạch.
+`scripts/security_scan.py` runs the tools you have installed and normalizes their output into one format in `test-design/test-reports/security/`; configured in `.sdlc/config.yaml` → `security:`. You install the tools yourself; if a tool is missing, that category is reported as `missing` and does not count as clean.
 
-| Loại | Tool | Ghi chú |
+| Category | Tool | Notes |
 |---|---|---|
-| `deps` | osv-scanner v2 | gửi tên + phiên bản package tới osv.dev |
-| `sast` | semgrep | tải rule từ semgrep.dev, không gửi code |
-| `secret` | trivy | bỏ qua file bị `.gitignore` |
-| `dast` | nuclei | chỉ localhost hoặc host trong `security.dast.allow_hosts`; payload tấn công chỉ khi `active: true` |
+| `deps` | osv-scanner v2 | sends package names + versions to osv.dev |
+| `sast` | semgrep | downloads rules from semgrep.dev, does not send code |
+| `secret` | trivy | skips files ignored by `.gitignore` |
+| `dast` | nuclei | only localhost or hosts in `security.dast.allow_hosts`; attack payloads only when `active: true` |
 
-Hệ có AI agent → `agentic`: reviewer tìm đường khai thác (prompt injection → tool, memory, MCP...) theo [checklist chung](skills/security/agentic.md) + pack của framework, chấm điểm bằng `scripts/aivss.py`. Có sẵn pack `maf` (Microsoft Agent Framework, Python); framework khác → tạo pack / skill của dự án.
+Systems with AI agents → `agentic`: the reviewer looks for exploit paths (prompt injection → tool, memory, MCP...) using the [common checklist](skills/security/agentic.md) + the framework's pack, and scores them with `scripts/aivss.py`. A `maf` pack (Microsoft Agent Framework, Python) is included; for other frameworks → create a project pack / skill.
 
-Gate: còn phát hiện critical / major → chặn từ pha implement; **release** cần `security.required` (mặc định `[deps, sast]`) đã quét trên đúng code hiện tại — dự án nâng cấp từ 0.1.4 chưa muốn áp dụng → đặt `required: []`.
+Gate: open critical / major findings → blocked from the implement phase onward; **release** requires `security.required` (default `[deps, sast]`) to have been scanned against exactly the current code — projects upgrading from 0.1.4 that don't want this yet → set `required: []`.
