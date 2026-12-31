@@ -10,5 +10,6 @@ venv.bak/
 /NEXT-STEPS.md
 /NOTES.md
 /ROADMAP.md
+/ROADMAP-*.md
 /sample-file/
 __pycache__/
